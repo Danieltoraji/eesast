@@ -1,0 +1,556 @@
+% !TEX program = xelatex
+% 编译：xelatex 04-数学推导.tex（需 ctex 宏包，建议编译两遍以生成目录）
+\documentclass[11pt]{ctexart}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{xcolor}
+\usepackage[a4paper,margin=2.6cm]{geometry}
+\usepackage{booktabs}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{theorem}{定理}[section]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{proposition}[theorem]{命题}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{定义}
+\newtheorem{assumption}[theorem]{假设}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{注}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\SO}[1]{\mathrm{SO}(#1)}
+
+\title{\textbf{AprilTag 平面位姿二义性：\\从矩阵乘法到严格推导}}
+\author{科协周报支持包 · 04 号文档}
+\date{2026 年 9 月}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+本文是《01 可行性报告》《02 原理性详解》《03 写作指导》的数学篇。
+目标：仅假设读者\textbf{会矩阵乘法}，补齐全部所需数学工具（第一部分），
+然后严格推导平面目标单目位姿估计的核心结论（第二部分）：
+单应恢复的唯一性、弱透视极限下\textbf{恰有两个}可行位姿（离散“翻面”），
+透视误差地形随距离塌陷（连续“漂移”），以及旋转--平移一阶代偿公式。
+所有数值断言均可在本目录 \texttt{experiments\_coupling.py} 中复现。
+凡本文未给出证明的结论，均明确标注出处。
+\end{abstract}
+
+\tableofcontents
+
+\section{记号与约定}
+
+\begin{itemize}
+  \item 列向量用小写粗体（$\mathbf{a}$），矩阵用大写粗体（$R$），标量用斜体（$d$）。
+        $A^{\mathsf T}$ 表示转置；$\langle \mathbf{a},\mathbf{b}\rangle = \mathbf{a}^{\mathsf T}\mathbf{b}$。
+  \item 相机坐标系：原点在光心，$z$ 轴指向镜头前方，$x$ 向右，$y$ 向下（与 OpenCV 一致）。
+        标签坐标系：标签平面为 $z=0$，原点在标签中心，四个角点为
+        $\mathbf{p}_i = (\pm L, \pm L, 0)^{\mathsf T}$，$L$ 为半边长。
+        本文取 $L = 0.1\,\mathrm{m}$（边长 $0.2\,\mathrm{m}$）、焦距 $f = 800$（像素）、主点居中、无镜头畸变。
+  \item 位姿指旋转矩阵 $R \in \SO{3}$ 与平移向量 $\mathbf{t} \in \R^3$，
+        把标签系坐标变换到相机系：$\mathbf{q} = R\mathbf{p} + \mathbf{t}$。
+\end{itemize}
+
+\section{第一部分：数学基础}
+
+\subsection{向量、内积与正交}
+
+\begin{definition}[内积与范数]
+对 $\mathbf{a}, \mathbf{b} \in \R^n$，内积 $\langle \mathbf{a},\mathbf{b}\rangle = \sum_i a_i b_i$，
+范数 $\norm{\mathbf{a}} = \sqrt{\langle \mathbf{a},\mathbf{a}\rangle}$。
+若 $\langle \mathbf{a},\mathbf{b}\rangle = 0$，称 $\mathbf{a}$ 与 $\mathbf{b}$ \textbf{正交}。
+\end{definition}
+
+内积的展开式 $\norm{\mathbf{a}+\mathbf{b}}^2 = \norm{\mathbf{a}}^2 + 2\langle \mathbf{a},\mathbf{b}\rangle + \norm{\mathbf{b}}^2$
+将在补全引理中用到。
+
+\subsection{叉积}
+
+\begin{definition}[叉积]
+$\mathbf{a} \times \mathbf{b} \in \R^3$ 定义为满足下列条件的向量：
+(i) 垂直于 $\mathbf{a}$ 与 $\mathbf{b}$；
+(ii) $\norm{\mathbf{a}\times\mathbf{b}} = \norm{\mathbf{a}}\norm{\mathbf{b}}\sin\theta$，$\theta$ 为夹角；
+(iii) $(\mathbf{a},\mathbf{b},\mathbf{a}\times\mathbf{b})$ 构成右手系。
+分量式：
+$\mathbf{a}\times\mathbf{b} = (a_2 b_3 - a_3 b_2,\; a_3 b_1 - a_1 b_3,\; a_1 b_2 - a_2 b_1)^{\mathsf T}$。
+\end{definition}
+
+后面只用三条性质：双线性、$\mathbf{a}\times\mathbf{b} = -\mathbf{b}\times\mathbf{a}$、
+以及混合积 $\det[\mathbf{a}\;\mathbf{b}\;\mathbf{a}\times\mathbf{b}] = \norm{\mathbf{a}\times\mathbf{b}}^2 \ge 0$。
+
+\subsection{正交矩阵与旋转矩阵}
+
+\begin{definition}[正交矩阵与 $\SO{3}$]
+$R \in \R^{3\times 3}$ 称为正交矩阵，若 $R^{\mathsf T}R = I$。
+正交矩阵保持内积与范数：$\langle R\mathbf{a}, R\mathbf{b}\rangle = \mathbf{a}^{\mathsf T}(R^{\mathsf T}R)\mathbf{b} = \langle \mathbf{a},\mathbf{b}\rangle$。
+由 $\det(R^{\mathsf T}R) = (\det R)^2 = 1$ 知 $\det R = \pm 1$；
+$\det R = +1$ 的正交矩阵称为\textbf{旋转矩阵}，全体记作 $\SO{3}$。
+\end{definition}
+
+\begin{lemma}[旋转与叉积]\label{lem:rotcross}
+对 $R \in \SO{3}$ 与任意 $\mathbf{a},\mathbf{b}$：$(R\mathbf{a}) \times (R\mathbf{b}) = R(\mathbf{a}\times\mathbf{b})$。
+\end{lemma}
+\begin{proof}
+对任意 $\mathbf{c}$：
+$\langle (R\mathbf{a})\times(R\mathbf{b}),\, R\mathbf{c}\rangle
+= \det[R\mathbf{a}\;R\mathbf{b}\;R\mathbf{c}]
+= \det(R)\det[\mathbf{a}\;\mathbf{b}\;\mathbf{c}]
+= \langle \mathbf{a}\times\mathbf{b},\,\mathbf{c}\rangle
+= \langle R(\mathbf{a}\times\mathbf{b}),\,R\mathbf{c}\rangle$。
+由 $R$ 可逆，$R\mathbf{c}$ 取遍 $\R^3$，故两向量与所有向量内积相等，即相等。
+\end{proof}
+
+\begin{remark}[轴角描述与 Rodrigues 公式]
+任意旋转可写为绕单位轴 $\boldsymbol\omega$（$\norm{\boldsymbol\omega}=1$）转角 $\theta$ 的旋转，
+其矩阵由 Rodrigues 公式给出：
+\begin{equation}
+R = I + \sin\theta\, [\boldsymbol\omega]_\times + (1-\cos\theta)\,[\boldsymbol\omega]_\times^2,
+\qquad
+[\boldsymbol\omega]_\times \mathbf{v} := \boldsymbol\omega \times \mathbf{v}.
+\end{equation}
+本文不证此式（可由无穷小生成元取指数得到），仅用于与代码中的
+\texttt{cv2.Rodrigues} 对应。本文推导中的旋转一律绕\textbf{相机 $x$ 轴}：
+$R(\theta)$ 把 $(x,y,z)$ 映为 $(x,\; y\cos\theta - z\sin\theta,\; y\sin\theta + z\cos\theta)$。
+\end{remark}
+
+\subsection{补全引理：旋转矩阵的分块补全}
+
+正交矩阵的行也标准正交（对 $R^{\mathsf T}R=I$ 取转置得 $RR^{\mathsf T}=I$）。
+于是有：
+
+\begin{lemma}[行补全的唯一性]\label{lem:row}
+若 $R \in \SO{3}$ 的前两行是 $\mathbf{r}_1^{\mathsf T}, \mathbf{r}_2^{\mathsf T}$，
+则第三行必为 $\mathbf{r}_3^{\mathsf T} = (\mathbf{r}_1\times\mathbf{r}_2)^{\mathsf T}$。
+\end{lemma}
+\begin{proof}
+行正交性给出 $\mathbf{r}_3 \perp \mathbf{r}_1, \mathbf{r}_2$ 且 $\norm{\mathbf{r}_3}=1$，
+而与 $\mathbf{r}_1,\mathbf{r}_2$ 都垂直的单位向量恰有两个 $\pm\,\mathbf{r}_1\times\mathbf{r}_2$。
+其中 $\mathbf{r}_3 = -\,\mathbf{r}_1\times\mathbf{r}_2$ 使
+$\det R = \mathbf{r}_3\cdot(\mathbf{r}_1\times\mathbf{r}_2) = -\norm{\mathbf{r}_1\times\mathbf{r}_2}^2 = -1$，
+被 $\det R = +1$ 排除。
+\end{proof}
+
+\begin{lemma}[块补全的二义性]\label{lem:block}
+设 $\mathbf{b}_1, \mathbf{b}_2 \in \R^2$ 来自某个旋转矩阵的左上 $2\times 2$ 块
+（即下述约束\textbf{有解}；对任意的 $\mathbf{b}_1,\mathbf{b}_2$ 未必），求 $u, v \in \R$ 使
+\[
+\mathbf{r}_1 = (b_{11},\, b_{12},\, u)^{\mathsf T},\quad
+\mathbf{r}_2 = (b_{21},\, b_{22},\, v)^{\mathsf T},\quad
+R = \begin{pmatrix} \mathbf{r}_1^{\mathsf T} \\ \mathbf{r}_2^{\mathsf T} \\ (\mathbf{r}_1\times\mathbf{r}_2)^{\mathsf T} \end{pmatrix} \in \SO{3}
+\]
+（即 $R$ 的左上 $2\times 2$ 块等于 $B = \begin{psmallmatrix} b_{11} & b_{12} \\ b_{21} & b_{22}\end{psmallmatrix}$）。
+则解 $(u,v)$ 满足三条约束
+\begin{equation}\label{eq:constraints}
+\norm{\mathbf{b}_1}^2 + u^2 = 1,\qquad
+\norm{\mathbf{b}_2}^2 + v^2 = 1,\qquad
+\mathbf{b}_1\cdot\mathbf{b}_2 + u\,v = 0,
+\end{equation}
+且：当 $|b_{11}|^2 + |b_{12}|^2 < 1$ 时\textbf{恰有两解}
+\begin{equation}\label{eq:twosol}
+(u, v) \;=\; \Bigl(\alpha,\; -\tfrac{\beta}{\alpha}\Bigr),\;
+\Bigl(-\alpha,\; \tfrac{\beta}{\alpha}\Bigr),
+\qquad
+\alpha := \sqrt{1 - \norm{\mathbf{b}_1}^2},\quad \beta := \mathbf{b}_1\cdot\mathbf{b}_2;
+\end{equation}
+当 $\norm{\mathbf{b}_1} = 1$ 时 $u = 0$，此时须 $\beta = 0$，且 $v = \pm\sqrt{1-\norm{\mathbf{b}_2}^2}$，
+一般仍为两解；仅当 $\norm{\mathbf{b}_1} = \norm{\mathbf{b}_2} = 1$ 且 $\mathbf{b}_1\cdot\mathbf{b}_2=0$
+（$B$ 自身正交）时解唯一。
+\end{lemma}
+\begin{proof}
+三条约束即“行标准正交”按分量展开（用内积展开式）。
+第一式给 $u = \pm\alpha$；代入第三式得 $v = -\beta/u$；
+再由第二式 $|v| \le 1$ 自动成立（数据来自真实旋转时）。
+两解不同的充要条件是 $\alpha \neq 0$。
+每组合法 $(u,v)$ 经引理~\ref{lem:row} 唯一补全为旋转矩阵。
+\end{proof}
+
+\begin{remark}\label{rem:merge}
+两解合并的临界情形 $\norm{\mathbf{b}_1}=\norm{\mathbf{b}_2}=1$（$u=v=0$）
+对应标签\textbf{严格正对}。此时“朝里倾/朝外倾”的两支在此汇合：
+对任意小倾角 $\theta \neq 0$ 恰有两解、倾角趋于 $0$ 时两解趋于合并——
+这是一个分岔结构，也是“越正对越歧义”的数学根源（见定理~\ref{thm:ortho} 与注~\ref{rem:pitchfork}）。
+\end{remark}
+
+\subsection{齐次坐标与针孔投影}
+
+\begin{definition}[齐次坐标]
+把 $\mathbf{x} = (x,y,z)^{\mathsf T}$ 写成 $\tilde{\mathbf{x}} = (x,y,z,1)^{\mathsf T}$（或一般地
+$(\lambda x, \lambda y, \lambda z, \lambda)^{\mathsf T}$，$\lambda \ne 0$，记作
+$\tilde{\mathbf{x}} \in \R^3$ 的射影表示）。
+约定小写波浪号 $\tilde{\mathbf{x}} \in \R^3$ 表示像素齐次坐标
+$(u, v, 1)^{\mathsf T}$，用法从上下文可见。
+关系 $\mathbf{x} \sim \tilde{\mathbf{x}}$ 表示“相差一个非零常数因子”。
+\end{definition}
+
+\begin{definition}[针孔投影]
+由相似三角形，空间点 $\mathbf{q} = (X, Y, Z)^{\mathsf T}$（$Z>0$）的像素坐标为
+\begin{equation}\label{eq:pinhole}
+u = f\,\frac{X}{Z} + c_x, \qquad v = f\,\frac{Y}{Z} + c_y,
+\end{equation}
+齐次形式：$\tilde{\mathbf{u}} \sim K\,\mathbf{q}$，
+$K = \begin{psmallmatrix} f & 0 & c_x \\ 0 & f & c_y \\ 0 & 0 & 1\end{psmallmatrix}$。
+本文推导均把主点取零并略去 $f$（归一化坐标），即
+\begin{equation}\label{eq:normproj}
+\pi(\mathbf{q}) = \Bigl(\frac{q_x}{q_z},\; \frac{q_y}{q_z}\Bigr)^{\mathsf T}, \qquad q_z > 0.
+\end{equation}
+\end{definition}
+
+注意 $\pi$ 是\textbf{非线性}的：这是位姿估计一切麻烦的来源。
+若对分子分母同除以 $d \to \infty$（距离趋于无穷），
+投影趋于线性——这正是第二部分\textbf{定理~\ref{thm:ortho}}（严格双解）与
+\textbf{命题~\ref{prop:limit}}（透视塌陷）的入口。
+
+\subsection{最小二乘与高斯--牛顿}
+
+\begin{definition}[线性最小二乘]
+$\hat{\mathbf{x}} = \arg\min_{\mathbf{x}} \norm{A\mathbf{x} - \mathbf{b}}^2$。
+将目标函数展开，对 $\mathbf{x}$ 求梯度令其为零，得\textbf{正规方程}
+$A^{\mathsf T}A\,\hat{\mathbf{x}} = A^{\mathsf T}\mathbf{b}$。
+\end{definition}
+
+\begin{definition}[非线性最小二乘与高斯--牛顿]
+对残差 $\mathbf{r}(\mathbf{x}) \in \R^m$（非线性），目标 $\norm{\mathbf{r}(\mathbf{x})}^2$。
+在当前点 $\mathbf{x}_k$ 做一阶泰勒展开
+$\mathbf{r}(\mathbf{x}_k + \Delta) \approx \mathbf{r}_k + J_k \Delta$
+（$J_k = \partial \mathbf{r}/\partial\mathbf{x}$ 为雅可比），
+对 $\Delta$ 解线性最小二乘（正规方程）并更新：
+$\Delta = -(J_k^{\mathsf T}J_k)^{-1} J_k^{\mathsf T}\mathbf{r}_k$。
+Levenberg--Marquardt 在此基础上加阻尼，是 \texttt{solvePnP} 内部迭代的核心。
+\end{definition}
+
+\section{第二部分：位姿估计的严格推导}
+
+\subsection{问题的形式化（PnP）}
+
+给定标签角点的标签系坐标 $\{\mathbf{p}_i\}_{i=1}^4$ 与像素观测 $\{\mathbf{x}_i\}_{i=1}^4$
+（归一化坐标），位姿估计即非线性最小二乘：
+\begin{equation}\label{eq:pnp}
+(R^*, \mathbf{t}^*) = \arg\min_{R \in \SO{3},\, \mathbf{t} \in \R^3}
+\; E(R, \mathbf{t}) := \sum_{i=1}^{4} \norm{\pi(R\mathbf{p}_i + \mathbf{t}) - \mathbf{x}_i}^2 .
+\end{equation}
+$E$ 称为（平方）重投影误差。$E$ 关于 $(R,\mathbf{t})$ 非凸：
+\textbf{它有几个局部极小、极小有多“深”，就是本文的主题。}
+
+\subsection{平面约束与单应矩阵：唯一的全局候选}
+
+\begin{theorem}[单应恢复的唯一性]\label{thm:homography}
+设内参 $K$ 已知，标签角点位于平面 $z=0$。定义单应矩阵
+$H := K\,[\mathbf{r}_1\; \mathbf{r}_2\; \mathbf{t}]$，
+其中 $\mathbf{r}_1, \mathbf{r}_2$ 为 $R$ 的前两列。
+则对无噪声观测，$H$ 可由对应关系
+$\tilde{\mathbf{u}}_i \sim H\,(x_i, y_i, 1)^{\mathsf T}$ 唯一确定，
+且满足 $Z_i > 0$（所有点在相机前方）的位姿 $(R, \mathbf{t})$ 由 $H$
+\textbf{唯一}恢复。
+\end{theorem}
+\begin{proof}
+由 $R\mathbf{p}_i + \mathbf{t} = [\mathbf{r}_1\;\mathbf{r}_2\;\mathbf{t}]\,(x_i, y_i, 1)^{\mathsf T}$
+（因 $\mathbf{p}_i$ 第三分量为零）及式~\eqref{eq:pinhole}，
+$\tilde{\mathbf{u}}_i \sim K[\mathbf{r}_1\;\mathbf{r}_2\;\mathbf{t}]\,(x_i,y_i,1)^{\mathsf T} = H\,(x_i,y_i,1)^{\mathsf T}$。
+4 组对应给出 8 个线性方程，$H$ 有 8 个自由度（齐次意义下），
+非共线点保证唯一解（线性最小二乘，\S2.6）。
+记 $K^{-1}H = [\mathbf{k}_1\;\mathbf{k}_2\;\mathbf{k}_3]$，则
+$\lambda \mathbf{k}_1 = \mathbf{r}_1$，$\lambda \mathbf{k}_2 = \mathbf{r}_2$，$\lambda \mathbf{k}_3 = \mathbf{t}$
+（同一尺度 $\lambda$，因 $H$ 齐次不确定）。
+由 $\lambda\,\mathbf{k}_1 = \mathbf{r}_1$ 与 $\norm{\mathbf{r}_1} = 1$ 得
+$|\lambda|\,\norm{\mathbf{k}_1} = 1$，即 $\lambda = \pm 1/\norm{\mathbf{k}_1}$。
+深度 $Z_i = \mathbf{q}_{i,z} = \lambda\,\mathbf{k}_3\cdot(x_i,y_i,1)^{\mathsf T}$。
+此处必须使用“数据来自真实位姿”这一假设：真实深度
+$Z_i^{\mathrm{true}} = \lambda_{\mathrm{true}}\,\mathbf{k}_3\cdot(x_i,y_i,1)^{\mathsf T} > 0$，
+故四个 $\mathbf{k}_3\cdot(x_i,y_i,1)^{\mathsf T}$ 与 $\lambda_{\mathrm{true}}$ 同号且非零，
+于是 $Z_i > 0$ 唯一确定 $\lambda$ 的符号。
+（没有这一假设时四个值未必同号，深度正性未必能选出唯一符号。）
+随后 $\mathbf{r}_1 = \lambda\mathbf{k}_1$，$\mathbf{r}_2 = \lambda\mathbf{k}_2$，
+$\mathbf{r}_3 = \mathbf{r}_1\times\mathbf{r}_2$（引理~\ref{lem:row} 的列版本），
+$\mathbf{t} = \lambda\mathbf{k}_3$，全部唯一。
+\end{proof}
+
+\begin{remark}
+定理~\ref{thm:homography} 说明：在\textbf{无噪声}数据下存在唯一符合物理约束的解，
+它就是 $E$ 的全局极小（重投影误差为零）。
+但这不等于说 $E$ 只有一个局部极小——
+\textbf{第二个局部极小是重投影误差泛函本身的几何性质}，与“如何解单应”无关。
+下两条给出它的严格来历；AprilTag 官方库的 \texttt{fix\_pose\_ambiguities}
+与 IPPE 的双解输出，处理的都是它（见 02 号文档 \S4--5）。
+\end{remark}
+
+\subsection{弱透视极限：恰好两个位姿（离散“翻面”的严格形式）}
+
+弱透视（scaled orthographic）模型把式~\eqref{eq:pinhole} 中的 $1/Z$ 换成公共尺度
+$s = f / d$（$d$ 为标称深度）。
+\textbf{记号提示}：本节起 $\mathbf{r}_1, \mathbf{r}_2$ 指 $R$ 的第 1、2 \textbf{行}，
+而 \S3.2 的定理~\ref{thm:homography} 中它们是 $R$ 的\textbf{列}——两种记号各行其是，以所在小节为准：
+\begin{equation}\label{eq:ortho}
+u_i = s\,\mathbf{r}_1^{\mathsf T}\mathbf{q}_i + c_u, \qquad
+v_i = s\,\mathbf{r}_2^{\mathsf T}\mathbf{q}_i + c_v,
+\end{equation}
+其中 $\mathbf{r}_1, \mathbf{r}_2$ 为 $R$ 的第 1、2 \textbf{行}，$\mathbf{q}_i = R\mathbf{p}_i + \mathbf{t}$。
+设 $s$ 已知（即深度已近似知道；$s$ 未知的情形见 \S3.3 末的注）。
+
+\begin{theorem}[弱透视下恰好两个位姿]\label{thm:ortho}
+设无噪声弱透视观测~\eqref{eq:ortho} 来自真实位姿 $(R_0, \mathbf{t}_0)$，
+角点为 $(\pm L, \pm L, 0)$ 的正方形（非共线即可）。
+则与观测完全吻合的位姿集合为：
+\textbf{恰好两个}旋转 $R_+, R_-$（当标签非严格正对时；严格正对时合一），
+乘以一条一维平移族
+$\{\mathbf{t} : \mathbf{r}_1^{\mathsf T}\mathbf{t} = \mathbf{r}_1^{\mathsf T}\mathbf{t}_0,\;
+\mathbf{r}_2^{\mathsf T}\mathbf{t} = \mathbf{r}_2^{\mathsf T}\mathbf{t}_0 \}$。
+两旋转共享同一 $2\times 2$ 左上块 $B$；两解的第三列前两个分量互为相反数、
+第三分量相同——几何上即“朝相机倾”与“离相机倾”的一对解（内克尔立方体式的两读）。
+\end{theorem}
+\begin{proof}
+弱透视投影只依赖 $R$ 的前两行与 $\mathbf{t}$ 的两个组合：
+$u_i = s\,\mathbf{r}_1^{\mathsf T}(R\mathbf{p}_i + \mathbf{t})$。
+由 $\mathbf{p}_i = (x_i, y_i, 0)$：
+$\mathbf{r}_1^{\mathsf T}\mathbf{p}_i = r_{11}x_i + r_{12}y_i$，同理 $\mathbf{r}_2$。
+故观测给出线性方程组，其未知量为
+$B = \begin{psmallmatrix} r_{11} & r_{12} \\ r_{21} & r_{22}\end{psmallmatrix}$（乘 $s$）、
+$c_u + s\,\mathbf{r}_1^{\mathsf T}\mathbf{t}$、$c_v + s\,\mathbf{r}_2^{\mathsf T}\mathbf{t}$ 型的两个平移组合。四角点非共线保证
+$B \cdot s^{-1}$ 由最小二乘唯一解出（\S2.6）。
+于是“与观测吻合”等价于“$R$ 的左上块等于 $B$”，
+由引理~\ref{lem:block}，这样的旋转恰有两个（一般情形）；
+第三行由引理~\ref{lem:row} 补全。
+平移约束：固定 $R$ 后，$u_i, v_i$ 只约束
+$\mathbf{r}_1^{\mathsf T}\mathbf{t}$ 与 $\mathbf{r}_2^{\mathsf T}\mathbf{t}$
+两个线性组合（观测中的常偏置吸收的是 $c_u + s\,\mathbf{r}_1^{\mathsf T}\mathbf{t}$ 与
+$c_v + s\,\mathbf{r}_2^{\mathsf T}\mathbf{t}$）——$\mathbf{t}_z$ 完全自由，故每个旋转各配一条一维平移族。
+两解严格正对时合一的临界情形即引理~\ref{lem:block} 的唯一解分支。
+\end{proof}
+
+\begin{proposition}[深度平移不可观]\label{prop:tz}
+在弱透视模型~\eqref{eq:ortho} 下，对任意位姿，
+沿光轴平移 $\mathbf{t} \to \mathbf{t} + (0,0,\delta)^{\mathsf T}$ 不改变影像。
+\end{proposition}
+\begin{proof}
+弱透视影像只读相机系坐标的前两个分量
+（$u = s\,q_x + c_u$，$v = s\,q_y + c_v$），
+而 $\mathbf{t}_z$ 只进入 $q_z$。
+\end{proof}
+
+\begin{remark}[两个自由度的合流与“危险区”]\label{rem:pitchfork}
+定理~\ref{thm:ortho} 的两解在严格正对时合并（注~\ref{rem:merge}），
+而在倾角离开 $0$ 后以约 $2\theta_0$ 的姿态差分离
+（无噪声实验：倾角 $25^\circ$ 时两解姿态差恰 $50.0^\circ$，
+见 \texttt{make\_figures.py} 图 1 的生成输出；含噪声扫描见 02 号文档 \S2.3）。
+于是存在一个区间：两解已分离开（选错代价不可忽略），
+但重投影误差间隙仍小于噪声（还分不清）——
+这就是 03 号文档所称的\textbf{危险区}。
+“间隙随距离闭合”的定量表述见命题~\ref{prop:limit}。
+\end{remark}
+
+\begin{remark}[尺度 $s$ 未知时]
+若 $s$（即深度）也未知，弱透视下连“影像大小对应多远”都不确定
+（尺度--深度规范自由度），解族更大。
+这是运动恢复结构文献中的经典规范自由度
+（Tomasi--Kanade 因子化方法~\cite{tomasi1992}）。
+实际系统用标签物理边长与内参固定 $s$，故本文不展开。
+\end{remark}
+
+\subsection{透视极限：误差地形的塌陷（连续“漂移”的严格形式）}
+
+真实的针孔投影是透视的。固定姿态与标签，把相机沿光轴推远
+（$\mathbf{t} = d\,\hat{\mathbf{t}}$，$\hat{\mathbf{t}} = (0,0,1)$，$d \to \infty$）：
+
+\begin{proposition}[透视收敛到弱透视，相对偏差 $O(L/d)$]\label{prop:limit}
+对标签上任意点 $\norm{\mathbf{p}} \le \sqrt{2}\,L$，
+记 $s_d := 1/d$（按式~\eqref{eq:normproj} 的归一化坐标口径；换算到像素整体乘 $f$），则
+\[
+\pi(R\mathbf{p} + d\hat{\mathbf{t}})
+\;=\; s_d \begin{pmatrix} \mathbf{r}_1^{\mathsf T}\mathbf{p} \\ \mathbf{r}_2^{\mathsf T}\mathbf{p} \end{pmatrix}
+\;+\; \boldsymbol{\varepsilon}(\mathbf{p}, d),
+\qquad
+\norm{\boldsymbol{\varepsilon}(\mathbf{p}, d)} \;\le\; \frac{\norm{\mathbf{p}}^2}{d^2}\cdot\frac{1}{1 - \sqrt{2}L/d}.
+\]
+即：透视影像 = 弱透视影像 + 相对量 $O(L/d)$ 的扰动；
+换算到像素，\textbf{绝对}偏差为 $O(f L^2/d^2)$。
+\end{proposition}
+\begin{proof}
+对 $u$ 分量（$v$ 同理）：
+\[
+\frac{f\,\mathbf{r}_1^{\mathsf T}\mathbf{p}}{d + \mathbf{r}_3^{\mathsf T}\mathbf{p}}
+= \frac{f}{d}\,\mathbf{r}_1^{\mathsf T}\mathbf{p}
+\Bigl(1 + \frac{\mathbf{r}_3^{\mathsf T}\mathbf{p}}{d}\Bigr)^{-1}
+= s_d\,\mathbf{r}_1^{\mathsf T}\mathbf{p}\Bigl(1 - \frac{\mathbf{r}_3^{\mathsf T}\mathbf{p}}{d}\Bigr) + O\!\Bigl(\frac{s_d}{d^2}\Bigr),
+\]
+其中用了 $(1+x)^{-1} = 1 - x + O(x^2)$ 与
+$|\mathbf{r}_3^{\mathsf T}\mathbf{p}| \le \norm{\mathbf{p}} \le \sqrt{2}L$。
+故修正项满足
+$|\varepsilon_u| \le s_d \norm{\mathbf{p}}^2/d + O(s_d\sqrt{2}L/d^2) \le f\sqrt{2}L^2/d^2 \cdot(1+o(1))$。
+\end{proof}
+
+\begin{corollary}\label{cor:collapse}
+(i) 对\textbf{任意固定}的位姿，其透视重投影误差与弱透视重投影误差之差为
+$O(f L^2/d^2)$；
+(ii) 特别地，定理~\ref{thm:ortho} 的两个弱透视解在透视下重投影误差均趋于 $0$
+（按 $O(1/d^2)$），即两坑与坑间地形\textbf{一起塌陷}：
+离散二义性与连续简并随距离合流。
+\end{corollary}
+\begin{proof}
+(i) 把 $E$ 的定义式~\eqref{eq:pnp} 逐项用命题~\ref{prop:limit} 作差即得。
+(ii) 两弱透视解的像完全相同（定理~\ref{thm:ortho}），
+故它们与真解的透视重投影误差都由命题~\ref{prop:limit} 的修正项控制。
+\end{proof}
+
+\begin{remark}[与实验对照]
+推论~\ref{cor:collapse} 的 $1/d^2$ 衰减与实验 E 实测一致：
+翻转解的重投影误差在 $d = 1,2,4,8$\,m 处为
+$3.875 / 0.968 / 0.242 / 0.060$\,px，逐级约除以 $4$。
+两极小在透视下仍存在（不因距离消失）由
+Schweighofer--Pinz~\cite{schweighofer2006} 证明；
+其闭式构造（无需迭代）由 IPPE~\cite{collins2014} 给出。
+误差地形沿“真解 $\to$ 翻转解”路径的实测剖面
+（$8$\,m 时整条路径低于噪声量级）见实验 E 与 02 号文档 \S2.6。
+\end{remark}
+
+\subsection{一阶旋转--平移代偿：定量命题}
+
+本节把口语说法“远距离下旋转和平移分不清”化为可验证的不等式。
+设真实位姿为绕相机 $x$ 轴倾角 $\theta_0$、深度 $d$：
+$\mathbf{q}_i(\theta_0, 0) = (x_i,\; y_i\cos\theta_0,\; y_i\sin\theta_0 + d)$。
+把姿态改为 $\theta_0 - \delta$（“改平”，$\delta > 0$）并沿光轴补平移 $w$：
+\[
+\tilde u_i = \frac{x_i}{y_i\sin(\theta_0-\delta) + d + w},
+\qquad
+\tilde v_i = \frac{y_i\cos(\theta_0-\delta)}{y_i\sin(\theta_0-\delta) + d + w}.
+\]
+
+\begin{proposition}[一阶代偿]\label{prop:comp}
+在上述设定下，于 $(\theta_0, w{=}0)$ 处对 $(\delta, w)$ 做一阶泰勒展开，
+并保留 $1/d$ 与 $1/d^2$ 两阶（弃 $O(L^3/d^3)$），最优平移与残余重投影误差为
+\begin{equation}\label{eq:wstar}
+|w^*| \;=\; \frac{d\,\delta\,\sin\theta_0\cos\theta_0}{1 + \cos^2\theta_0},
+\qquad
+\mathrm{RMS}^* \;=\; \frac{f\,L\,\delta\,\sin\theta_0}{d\,\sqrt{2\,(1 + \cos^2\theta_0)}} .
+\end{equation}
+即：一个 $\delta$ 的姿态改动，可由沿光轴 $|w^*| \propto d\,\delta$ 的平移代偿，
+残余误差 $\propto \delta\sin\theta_0/d$——随距离增大而趋于不可检出。
+\end{proposition}
+\begin{proof}
+记 $c_0 = \cos\theta_0$，$s_0 = \sin\theta_0$。对单角点
+$v(\theta, w) = y\cos\theta\,/\,(y\sin\theta + d + w)$ 求偏导：
+\[
+\frac{\partial v}{\partial \theta}
+= -\,\frac{y\,(y + d\sin\theta)}{(y\sin\theta + d + w)^2},
+\qquad
+\frac{\partial v}{\partial w} = -\,\frac{y\cos\theta}{(y\sin\theta + d + w)^2},
+\]
+以及 $u = x\,/\,(y\sin\theta + d + w)$ 给出
+$\partial u/\partial w = -x/(y\sin\theta + d + w)^2$；
+而 $\partial u/\partial \theta = -xy\cos\theta/(y\sin\theta + d + w)^2$ 的绝对量为
+$O(L^2/d^2)$，与后文舍去的同阶项同级，一并舍去——即 $u$ 残差只保留 $\partial_w u$ 项。
+在 $(\theta_0, 0)$ 展开（对 $1/d$ 保留两阶，用
+$(1 + y s_0/d)^{-2} = 1 - 2ys_0/d + O(1/d^2)$）：
+\[
+\partial_\theta v = -\Bigl(\frac{y s_0}{d} + \frac{y^2\cos 2\theta_0}{d^2}\Bigr) + O\Bigl(\frac{1}{d^3}\Bigr),
+\qquad
+\partial_w v = -\frac{y c_0}{d^2} + O\Bigl(\frac{1}{d^3}\Bigr),
+\qquad
+\partial_w u = -\frac{x}{d^2} + O\Bigl(\frac{1}{d^3}\Bigr).
+\]
+于是残差向量 $\mathbf{r}_i = (\partial_w u,\ \partial_\theta v + \partial_w v)\,(\delta, w)^{\mathsf T}$ 的
+平方和为（利用角点对称性 $\sum_i y_i^3 = 0$、$\sum_i x_i^2 = \sum_i y_i^2 = 4L^2$；
+$\partial_\theta v$ 的 $y^2/d^2$ 项平方后仅贡献末项所示量级，不影响 $w$ 的极值点）：
+\[
+\mathrm{SSE}(w) = \frac{4L^2}{d^4}\Bigl[\,w^2(1 + c_0^2) + 2\,\delta\,w\,d\,s_0 c_0 + \delta^2 d^2 s_0^2\Bigr] + \frac{4L^4\delta^2}{d^4}.
+\]
+对 $w$ 求导（末项不含 $w$，不影响极值点）：
+$2w(1 + c_0^2) + 2\delta\,d\,s_0 c_0 = 0$，即式~\eqref{eq:wstar} 第一式。
+代回并舍去相对量 $O(L^2/d^2)$ 的末项：
+$\mathrm{SSE}^* = 4L^2\delta^2 s_0^2 / \bigl(d^2(1+c_0^2)\bigr)$，
+$\mathrm{RMS} = \sqrt{\mathrm{SSE}^*/8}$ 得式~\eqref{eq:wstar} 第二式
+（8 = 4 角点 $\times$ 2 分量）。
+\end{proof}
+
+\begin{table}[htbp]
+\centering
+\caption{命题~\ref{prop:comp} 一阶公式 vs 数值最优（实验 F，$\theta_0 = 20^\circ$，无噪声）。
+一阶公式系统性偏高约 $12\%$--$35\%$（泰勒截断），但
+$|w^*| \propto d$ 与 $\mathrm{RMS}^* \propto 1/d$ 的规律与数值几乎完全一致
+（$\mathrm{RMS}^*$ 数值列在 $\delta$ 固定时逐级倍增）。}
+\begin{tabular}{ccccccc}
+\toprule
+$d$ (m) & $\delta$ & $|w^*|$ 一阶 (cm) & $|w^*|$ 数值 (cm) & RMS$^*$ 一阶 (px) & RMS$^*$ 数值 (px) & 数值/一阶 \\
+\midrule
+2 & $5^\circ$  & 3.0  & 2.6  & 0.615 & 0.550 & 0.89 \\
+2 & $10^\circ$ & 6.0  & 4.6  & 1.230 & 0.944 & 0.77 \\
+4 & $5^\circ$  & 6.0  & 5.3  & 0.308 & 0.269 & 0.87 \\
+4 & $10^\circ$ & 11.9 & 9.2  & 0.615 & 0.459 & 0.75 \\
+8 & $5^\circ$  & 11.9 & 10.6 & 0.154 & 0.134 & 0.87 \\
+8 & $10^\circ$ & 23.8 & 18.4 & 0.308 & 0.228 & 0.74 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{corollary}[可感知翻转的距离标律]\label{cor:threshold}
+设角点噪声水平为 $\sigma$（像素）。令 $\mathrm{RMS}^* = \sigma$ 解出
+\begin{equation}\label{eq:threshold}
+\delta^*(\sigma, d) \;=\; \frac{\sigma\, d\,\sqrt{2(1 + \cos^2\theta_0)}}{f\,L\,\sin\theta_0},
+\end{equation}
+即“能被噪声掩盖的姿态改动幅度”随距离 $d$ \textbf{线性}增长。
+由数值曲线二分反解（$\sigma = 0.3$\,px，$d = 8$\,m）得真实阈值约 $18^\circ$
+（$\mathrm{RMS}^*$ 在 $\delta = 20^\circ$ 处达到峰值 $0.303$\,px 后回落；
+实验 B 的 $15^\circ$ 点实测 $0.284$\,px $< 0.3$\,px，仍被掩盖）；
+一阶公式~\eqref{eq:threshold} 给出 $9.7^\circ$，
+作为保守下界（一阶式系统性偏高，见表~对照）。
+无论取哪个值，结论一致：\textbf{8\,m 外倾斜 $15^\circ$ 以内的改动
+都可能被角点噪声完全掩盖}——这就是“漂移”的定量来源。
+\end{corollary}
+
+\begin{remark}
+命题~\ref{prop:comp} 中 $\mathrm{RMS}^* \propto \sin\theta_0$：
+倾角趋于零（正对）时代偿越来越“免费”，
+与引理~\ref{lem:block} 注~\ref{rem:merge} 的分岔图像一致——
+正对不仅是离散两解的合流点，也是连续代偿的最优点。
+\end{remark}
+
+\subsection{结论分级与使用建议}
+
+\begin{center}
+\begin{tabular}{@{}lll@{}}
+\toprule
+结论 & 地位 & 出处 \\
+\midrule
+单应恢复唯一性（定理~\ref{thm:homography}） & 本文完整证明 & \S3.2 \\
+弱透视恰两解 + 合流分岔（定理~\ref{thm:ortho}） & 本文完整证明 & \S3.3；经典结果另见 \cite{tomasi1992} \\
+深度不可观（命题~\ref{prop:tz}） & 本文完整证明 & \S3.3 \\
+透视 $O(L/d)$ 相对偏差与 $1/d^2$ 塌陷（命题~\ref{prop:limit}） & 本文完整证明 & \S3.4 \\
+一阶代偿公式（命题~\ref{prop:comp}） & 一阶近似（数值验证） & \S3.5，实验 F \\
+透视下两个局部极小的存在性与闭式构造 & 引用文献 & \cite{schweighofer2006, collins2014} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+写作提示（配合 03 号文档）：正文科普只需引用
+定理~\ref{thm:ortho} 的“恰两个”与命题~\ref{prop:comp} 的“歪 $\delta$ 可被 $d\delta$ 平移掩盖”；
+全部证明留在本文作为附录层级。
+
+\begin{thebibliography}{9}
+\bibitem{collins2014}
+T. Collins, A. Bartoli.
+Infinitesimal Plane-Based Pose Estimation.
+\emph{IJCV} 109(3):252--286, 2014. DOI: 10.1007/s11263-014-0725-5.
+
+\bibitem{schweighofer2006}
+G. Schweighofer, A. Pinz.
+Robust Pose Estimation from a Planar Target.
+\emph{IEEE TPAMI} 28(12):2024--2030, 2006. DOI: 10.1109/TPAMI.2006.252.
+
+\bibitem{tomasi1992}
+C. Tomasi, T. Kanade.
+Shape and Motion from Image Streams under Orthography: a Factorization Method.
+\emph{IJCV} 9(2):137--154, 1992. DOI: 10.1007/BF00129584.
+
+\bibitem{belhumeur1999}
+P. N. Belhumeur, D. J. Kriegman, A. L. Yuille.
+The Bas-Relief Ambiguity.
+\emph{IJCV} 1999. DOI: 10.1023/A:1008154927611.
+
+\bibitem{oberkampf1996}
+D. Oberkampf, D. F. DeMenthon, L. S. Davis.
+Iterative Pose Estimation Using Coplanar Feature Points.
+\emph{CVIU} 63(3):495--511, 1996. DOI: 10.1006/cviu.1996.0037.
+\end{thebibliography}
+
+\end{document}

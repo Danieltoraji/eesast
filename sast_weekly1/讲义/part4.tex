@@ -1,0 +1,341 @@
+\part{有噪声时：问题变成估计，误差从哪里来}
+\setcounter{section}{0}
+
+理想情形下，四个角点的像素完全准确，位姿要么唯一（透视），要么只存在两个候选（把透视近似成正交时）。实际相机给出的像素总有误差：角点检测的亚像素精度、标定误差、轻微的运动模糊都会让像素在真值附近抖动。这一部分分析噪声进入以后，问题变成什么、误差有多大、以及为什么深度和姿态的误差会一起出现。
+
+\section{有噪声时，问题变成了什么}
+
+\subsection{观测模型}
+
+把第 $i$ 个角点的真实像素记作 $(u_i^\star,v_i^\star)$，检出的像素记作 $(u_i,v_i)$，并假设
+\begin{equation}\label{eq:noise}
+u_i=u_i^\star+\eta_{u,i},\qquad
+v_i=v_i^\star+\eta_{v,i},
+\end{equation}
+其中 $\eta$ 是独立、均值为零、标准差为 $\sigma$ 像素的随机误差。本文的数值实验中取 $\sigma=0.3$--$0.5$ 像素（常见角点检测器的量级）。相机内参当作准确已知。
+
+\subsection{求解之前：问题性质发生了什么变化}
+
+没有噪声时，$8$ 个方程、$6$ 个未知数，虽然超定但可以相容，有精确解。加了噪声以后：
+
+\begin{itemize}
+  \item \textbf{方程组一般不相容。}不存在任何位姿能让八个方程同时精确成立（除非噪声全部为零）。于是"解方程"这件事本身没有意义了。
+  \item \textbf{问题的对象从"方程的根"变成"残差的最小点"。}定义重投影误差
+  \begin{equation}\label{eq:cost}
+  E(R,\vt t)=\sum_{i=1}^{4}\Bigl\|\pi\bigl(R\vt p_i+\vt t\bigr)-\begin{pmatrix}u_i\\ v_i\end{pmatrix}\Bigr\|^2 ,
+  \end{equation}
+  其中 $\pi(\cdot)$ 是投影函数。我们要求的是使 $E$ 最小的位姿。$E$ 是非线性函数（投影含除法），所以这是一个非线性最小二乘问题，不存在像线性最小二乘那样的解析解，通常用迭代法求。
+  \item \textbf{非线性最小二乘有两个不同的分析层次，必须分开考虑。}
+  \begin{enumerate}
+    \item \textbf{整体结构：} $E(R,\vt t)$ 有几个局部极小？每个极小的值是多少？如果有两个极小，它们的值很接近，噪声就可能让"哪个是全局最小"变得随机，这是"选错答案"的问题。
+    \item \textbf{局部形状：} 在某个极小附近，$E$ 沿各个方向上升的快慢不同。沿上升很慢的方向，噪声可以把估计值推得很远，这是"答案不准"的问题。
+  \end{enumerate}
+  这两件事需要分别定量分析。
+\end{itemize}
+
+\subsection{误差的定义}
+
+本文所说的"误差"定义如下：位置误差是估计的平移与真实平移之差的欧氏距离；姿态误差是估计的旋转 $R$ 与真实旋转 $R_0$ 之间的夹角，即 $\arccos\frac{\operatorname{tr}(R_0^{\mathsf T}R)-1}{2}$（等价于 $\log(R_0^{\mathsf T}R)$ 的模长）；重投影误差是式~\eqref{eq:cost} 的平方根按 $8$ 个坐标分量取均方根，单位像素。像素噪声两个分量的标准差都记作 $\sigma$。
+
+\section{代价函数的整体结构：两个局部极小}
+
+\subsection{两个局部极小确实存在}
+
+理想情形下，对同一组像素有两个候选位姿：一个误差为零，另一个的重投影误差为 $G(d)$。加入噪声以后，重投影误差函数是否仍然有两个局部极小？直接用数值实验检查：取一段无噪声数据，先用 IPPE 解出两个候选位姿，再分别以它们为初值做局部优化（Levenberg--Marquardt，优化目标是式~\eqref{eq:cost}）。
+
+结果是：\textbf{以第一个候选位姿为初值，局部优化停在原处（误差为零）；以第二个候选位姿为初值，局部优化也停在原处（误差不变）。}也就是说，两个候选都对应 $E$ 的局部极小，而不是一个"大约的位置"。用 $d=0.40\,\mathrm m$、倾斜 $25^\circ$ 的例子：第一个候选的重投影误差为 $0.00$ 像素，第二个为 $1.87$ 像素，二者姿态相差 $50^\circ$、位置相差约 $1$ 毫米。
+
+\subsection{两个极小的"深浅差"随距离怎么变}
+
+第二个极小的重投影误差 $G(d)$ 就是两个极小的深浅差。在没有噪声的数据上测量它（倾斜 $20^\circ$，重投影误差按 8 个坐标分量取均方根）：
+
+\begin{center}
+\begin{tabular}{ccccc}
+\toprule
+距离 $d$ (m) & 第二个极小的误差 $G$ (px) & 两个极小之间的"坎" (px) & 坎处平移被牵动 (cm) & 备注 \\
+\midrule
+$0.20$ & $6.06$ & $6.06$ & $0.6$ & 两个极小分得很开 \\
+$0.30$ & $2.69$ & $2.69$ & $0.9$ & 已有明显间隔 \\
+$0.40$ & $1.51$ & $1.71$ & $1.2$ & 中间出现小峰 \\
+$0.60$ & $0.67$ & $1.06$ & $1.9$ & 峰比极小值还高 \\
+$0.80$ & $0.38$ & $0.78$ & $2.5$ & 已接近噪声量级 \\
+$1.00$ & $0.24$ & $0.62$ & $3.1$ & 噪声可以跨过中间的峰 \\
+$1.20$ & $0.17$ & $0.51$ & $3.7$ & 两个极小几乎一样深 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+表中"坎"指沿"真解 $\to$ 第二个候选"的旋转路径上、每一步重新优化平移之后的重投影误差的最大值。它衡量的是：一个被噪声推动的估计值，要跨过两个极小之间的障碍，需要付出多少重投影误差。距离越远，坎越矮；到 $1.2\,\mathrm m$ 时坎只有 $0.51$ 像素，和典型的角点噪声（$0.3$--$0.5$ 像素）同量级。
+
+\begin{center}
+\includegraphics[width=0.80\textwidth]{../apriltag-ipple-ambiguity/figures_5cm/fig4_landscape.png}
+\captionof{figure}{代价函数沿"真解 $\to$ 第二个候选位姿"路径的剖面。距离越远，整条剖面越贴近噪声线：两个极小之间的"坎"逐渐消失。}
+\end{center}
+
+\subsection{噪声让"哪个是全局最小"变得随机}
+
+当两个极小一样深时，哪一个是全局最小取决于噪声的具体取值；不同帧的噪声不同，选中的分支就可能来回改变。用模拟测量这件事（倾斜 $10^\circ$、$\sigma=0.4$ 像素、每个距离 300 次随机噪声）：
+
+\begin{center}
+\begin{tabular}{ccccc}
+\toprule
+距离 $d$ (m) & 第二个极小的误差 $G$ (px) & 歧义度（中位数） & 选错分支的频率 & 两个候选姿态之差 \\
+\midrule
+$0.30$ & $2.69$ & $0.14$ & $0.00$ & $20.8^\circ$ \\
+$0.50$ & $0.97$ & $0.33$ & $0.06$ & $21.6^\circ$ \\
+$0.70$ & $0.49$ & $0.49$ & $0.20$ & $22.6^\circ$ \\
+$0.80$ & $0.38$ & $0.55$ & $0.26$ & $23.1^\circ$ \\
+$1.00$ & $0.24$ & $0.63$ & $0.34$ & $24.4^\circ$ \\
+$1.20$ & $0.17$ & $0.69$ & $0.38$ & $25.8^\circ$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+表中"歧义度"是 PhotonVision 文档采用的定义：两个候选位姿的重投影误差中较小者除以较大者，取值在 $[0,1]$，越接近 $1$ 越分不清。PhotonVision 建议歧义度超过 $0.2$ 时直接丢弃这一帧的位姿。按这个标准，$0.5\,\mathrm m$ 以后的数据都应当被丢弃或另作处理。
+
+\begin{center}
+\includegraphics[width=0.95\textwidth]{../apriltag-ipple-ambiguity/figures_5cm/fig5_gap_and_flip.png}
+\captionof{figure}{(a) 第二个极小的误差 $G(d)$ 与噪声水平的比较：$G$ 按 $1/d^2$ 下降，噪声是水平线，交点即"两个极小开始分不清"的距离。(b) 歧义度与选错概率随距离的变化。}
+\end{center}
+
+\subsection{由深浅差估计临界距离}
+
+两个极小能被区分，前提是它们的深浅差大于噪声造成的起伏。粗略地令 $G(d)\approx\sigma$，并用上表的 $G(d)\approx0.242/d^2$（倾斜 $20^\circ$）：
+\begin{equation}\label{eq:d-star}
+d^*\approx\sqrt{\frac{0.242}{\sigma}}\quad(\mathrm m).
+\end{equation}
+代入不同噪声水平：$\sigma=0.2$ 像素时 $d^*\approx1.10\,\mathrm m$；$\sigma=0.3$ 时 $0.90\,\mathrm m$；$\sigma=0.4$ 时 $0.78\,\mathrm m$；$\sigma=0.5$ 时 $0.70\,\mathrm m$。也就是说，在这套相机和标签下，大约 $0.7$--$1.1\,\mathrm m$ 以外，两个候选位姿在统计上已经分不清。
+
+\subsection{姿态误差与位置误差的一个区别}
+
+第二个候选位姿与第一个的姿态相差约 $2\theta$，但位置只差毫米级。用无噪声数据验证：倾斜 $15^\circ$/$30^\circ$/$45^\circ$ 时，第二个候选位姿的位置误差分别是 $0.2$/$0.4$/$0.6$ 厘米（$d=0.20\,\mathrm m$）、$0.1$/$0.1$/$0.2$ 厘米（$d=0.50\,\mathrm m$）、$0.0$/$0.1$/$0.1$ 厘米（$d=1.20\,\mathrm m$）。所以\textbf{"选错分支"主要表现为姿态突然差 $2\theta$，位置几乎不动}。如果实际系统里观察到的是位置大幅漂移（米级），那就不能简单归因于"选错分支"，而要考虑角点检测外点、标定误差、以及迭代求解器在平坦代价函数上的逐帧漂移。
+
+\section{一个极小附近的形状：深度和姿态的误差}
+
+即使没有"选错分支"，估计值在正确的极小附近也会因为噪声而偏离真值。这里分析这种偏离的大小，以及为什么深度和姿态的误差会同时出现。
+
+\subsection{图像对每个参数单独变化的敏感度}
+
+在极小附近把投影函数线性化。取标签中心在相机前方深度 $d$ 处、相对相机倾斜 $\theta$，四个角点在标签坐标系里是 $(\pm L,\pm L,0)$，相机坐标是
+\begin{equation}\label{eq:corner-cam}
+\vt q_i=\begin{pmatrix}x_i\\ y_i\cos\theta\\ y_i\sin\theta+d\end{pmatrix},
+\qquad x_i,y_i=\pm L,
+\end{equation}
+归一化像素坐标（先忽略主点和焦距，最后乘 $f$ 换算成像素）是
+\begin{equation}\label{eq:normalized}
+X_i=\frac{x_i}{y_i\sin\theta+d},\qquad
+Y_i=\frac{y_i\cos\theta}{y_i\sin\theta+d}.
+\end{equation}
+
+\paragraph{（1）横向平移。}对 $t_x$ 求偏导：
+\begin{equation}\label{eq:sens-lat}
+\frac{\partial X_i}{\partial t_x}=\frac{1}{y_i\sin\theta+d}\approx\frac{1}{d},
+\end{equation}
+换算成像素，灵敏度约为 $f/d$ 像素每米。在 $d=0.20\,\mathrm m$ 时约为 $4000$ 像素每米，$d=0.80\,\mathrm m$ 时约为 $1000$ 像素每米。
+
+\paragraph{（2）沿光轴的平移（深度）。}对 $t_z=w$ 求偏导：
+\begin{equation}\label{eq:sens-depth}
+\frac{\partial X_i}{\partial w}=-\frac{x_i}{(y_i\sin\theta+d)^2},
+\qquad
+\frac{\partial Y_i}{\partial w}=-\frac{y_i\cos\theta}{(y_i\sin\theta+d)^2}.
+\end{equation}
+偏导里含 $x_i,y_i$，说明深度变化造成的图像变化是\textbf{以主点为中心的缩放}：中心不动，离中心越远的点动得越多。像素尺度下，最大位移约为
+\begin{equation}\label{eq:sens-depth-px}
+\Delta u_{\max}\approx f\cdot\frac{L}{d^2}\,w,
+\end{equation}
+即灵敏度约为 $fL/d^2$ 像素每米；在 $d=0.20\,\mathrm m$ 时约 $500$ 像素每米，$d=0.80\,\mathrm m$ 时约 $31$ 像素每米。注意它比横向灵敏度多除了一个 $d$：\textbf{深度是比横向位置"难测"得多的量。}
+
+\paragraph{（3）倾斜。}对 $\theta$ 求偏导：
+\begin{equation}\label{eq:sens-tilt}
+\frac{\partial Y_i}{\partial\theta}
+=-\frac{y_i\,(y_i+d\sin\theta)}{(y_i\sin\theta+d)^2}
+\approx-\frac{y_i\sin\theta}{d}-\frac{y_i^2\cos2\theta}{d^2}.
+\end{equation}
+第一项是主导项。换成像素，$\abs{\Delta v}\approx f\abs{y_i}\sin\theta\,\delta\theta/d$，最大约为 $fL\sin\theta/d$ 像素每弧度；在 $d=0.20\,\mathrm m$、$\theta=20^\circ$ 时约 $34$ 像素每弧度，$d=0.80\,\mathrm m$ 时约 $8.6$ 像素每弧度。
+
+\paragraph{三者的比较。}横向平移的灵敏度是 $f/d$；倾斜的灵敏度是 $fL\sin\theta/d$；深度的灵敏度是 $fL/d^2$。三者都随距离下降，但深度的指数最高，倾斜次之，横向最慢。倾斜的灵敏度还正比于 $\sin\theta$：\textbf{越正对相机，倾斜越难从图像中看出来。}
+
+\subsection{一个几乎不改变图像的方向：旋转与深度可以互相补偿}
+
+比较第（2）（3）两段：倾斜 $\delta\theta$ 与深度平移 $w$ 对图像的作用都是"整体的上下伸缩/缩放"，只是前者是一边大一边小（梯形变化），后者是整体缩放。在一阶近似下，二者可以有相当大程度的重叠：让
+\begin{equation}\label{eq:naive-comp}
+\frac{fL\sin\theta}{d}\,\delta\theta\approx\frac{fL}{d^2}\,w,
+\end{equation}
+得到
+\begin{equation}\label{eq:naive-w}
+w\approx d\sin\theta\,\delta\theta .
+\end{equation}
+一句话解释：在距离 $d$ 处、倾角 $\theta$ 时，把倾斜改变 $\delta\theta$（弧度），与把标签沿光轴平移 $d\sin\theta\,\delta\theta$，在一阶意义下对图像的作用相近。以 $d=0.5\,\mathrm m$、$\theta=20^\circ$、$\delta\theta=10^\circ=0.175$ 弧度为例：$w\approx0.5\times0.342\times0.175\approx0.03\,\mathrm m$，即 $3$ 厘米。
+
+但这是近似，不是精确：倾斜造成的是一边近一边远的非均匀形变，深度平移是均匀缩放，二者只能在一阶上抵消。把四个角点、两个坐标方向全部放进最小二乘，可以算出最优的代偿量和代偿后的残余误差。
+
+\paragraph{严格的一阶代偿。}设真实倾角为 $\theta_0$、深度为 $d$，把倾角改小 $\delta$，同时只调整沿光轴的平移 $w$，让四个角点的重投影误差最小。归一化像素坐标是
+\begin{equation}\label{eq:comp-setup}
+X_i(\delta,w)=\frac{x_i}{y_i\sin(\theta_0-\delta)+d+w},
+\qquad
+Y_i(\delta,w)=\frac{y_i\cos(\theta_0-\delta)}{y_i\sin(\theta_0-\delta)+d+w}.
+\end{equation}
+在 $(\delta,w)=(0,0)$ 处求偏导（记 $c_0=\cos\theta_0,\ s_0=\sin\theta_0$）：
+\begin{equation}\label{eq:partials}
+\frac{\partial X_i}{\partial w}=-\frac{x_i}{(y_is_0+d)^2},\quad
+\frac{\partial Y_i}{\partial w}=-\frac{y_ic_0}{(y_is_0+d)^2},\quad
+\frac{\partial Y_i}{\partial\delta}=-\frac{y_i(y_i+ds_0)}{(y_is_0+d)^2}.
+\end{equation}
+按 $1/d$ 与 $1/d^2$ 展开：
+\begin{equation}\label{eq:partials-expanded}
+\frac{\partial X_i}{\partial w}\approx-\frac{x_i}{d^2},
+\qquad
+\frac{\partial Y_i}{\partial w}\approx-\frac{y_ic_0}{d^2},
+\qquad
+\frac{\partial Y_i}{\partial\delta}\approx-\frac{y_is_0}{d}-\frac{y_i^2\cos2\theta_0}{d^2}.
+\end{equation}
+每个角点的残差（相对于原来的像素）近似为
+\begin{equation}\label{eq:residual}
+\Delta X_i\approx\frac{\partial X_i}{\partial w}w,
+\qquad
+\Delta Y_i\approx\frac{\partial Y_i}{\partial\delta}\delta+\frac{\partial Y_i}{\partial w}w .
+\end{equation}
+把这些残差平方求和（利用正方形角点的对称性：$\sum x_iy_i=0$，$\sum y_i^3=0$，$\sum y_i^4=0$，$\sum x_i^2=\sum y_i^2=4L^2$，$\sum y_i^4=4L^4$）：
+\begin{equation}\label{eq:SSE}
+\mathrm{SSE}(\delta,w)
+=\sum_{i=1}^{4}\bigl[(\Delta X_i)^2+(\Delta Y_i)^2\bigr]
+=\frac{4L^2}{d^4}\Bigl[w^2(1+c_0^2)+2\delta w\,d\,s_0c_0+\delta^2d^2s_0^2\Bigr]
++\frac{4L^4\delta^2\cos^2 2\theta_0}{d^4}.
+\end{equation}
+最后一项与 $w$ 无关，不影响最优的 $w$。对 $w$ 求导并令其为零：
+\begin{equation}\label{eq:wstar}
+2w(1+c_0^2)+2\delta\,d\,s_0c_0=0
+\quad\Longrightarrow\quad
+w^*=-\frac{d\,\delta\,s_0c_0}{1+c_0^2}.
+\end{equation}
+把 $w^*$ 代回并舍去相对量 $O(L^2/d^2)$ 的末项，得到残余的重投影误差（按 8 个坐标分量取均方根，单位像素）：
+\begin{equation}\label{eq:rmsstar}
+\mathrm{RMS}^*=\frac{fL\,\delta\,s_0}{d\sqrt{2(1+c_0^2)}} .
+\end{equation}
+
+\begin{center}
+\begin{tabular}{cccccc}
+\toprule
+$d$ (m) & $\delta$ & $\abs{w^*}$ 一阶 (cm) & $\abs{w^*}$ 数值最优 (cm) & RMS$^*$ 一阶 (px) & RMS$^*$ 数值 (px) \\
+\midrule
+$0.20$ & $5^\circ$  & $0.3$ & $0.2$ & $1.54$ & $1.70$ \\
+$0.20$ & $10^\circ$ & $0.6$ & $0.4$ & $3.08$ & $3.09$ \\
+$0.50$ & $5^\circ$  & $0.7$ & $0.7$ & $0.62$ & $0.56$ \\
+$0.50$ & $10^\circ$ & $1.5$ & $1.1$ & $1.23$ & $0.97$ \\
+$0.80$ & $5^\circ$  & $1.2$ & $1.1$ & $0.39$ & $0.34$ \\
+$0.80$ & $10^\circ$ & $2.4$ & $1.8$ & $0.77$ & $0.58$ \\
+$1.20$ & $5^\circ$  & $1.8$ & $1.6$ & $0.26$ & $0.22$ \\
+$1.20$ & $10^\circ$ & $3.6$ & $2.8$ & $0.51$ & $0.38$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+读法：一阶公式给出的代偿量随距离线性增长（$d$ 从 $0.5$ 到 $1.2$ 米，$w^*$ 从约 $1$ 厘米到约 $3$ 厘米），残余误差随距离反比下降。在 $d=0.20$ 米处公式与数值偏差较大，是因为那里 $\varepsilon=L/d=0.125$ 已经不算很小，一阶展开的适用条件变差；在 $0.5$--$1.2$ 米范围内两者吻合得很好（偏差在 $10\%$--$30\%$）。
+
+\begin{center}
+\includegraphics[width=0.95\textwidth]{../apriltag-ipple-ambiguity/figures_5cm/fig3_coupling.png}
+\captionof{figure}{左：把倾角改小 $\Delta\theta$、只优化平移之后的重投影误差，距离越远曲线越低（越容易被噪声掩盖）。右：单次估计中倾斜角误差与深度误差同时出现（$\sigma=0.5$ 像素，$d=0.2$ 与 $1.2$ 米对比）。}
+\end{center}
+
+\subsection{噪声如何变成参数误差}
+
+上面的代偿说明"图像对某个参数组合不敏感"，现在把它换算成"噪声会让估计值偏离多远"。设线性化后的观测模型为
+\begin{equation}\label{eq:linear-model}
+\vt y\approx\vt y_0+J\,\Delta\vt p+\vt n,
+\end{equation}
+其中 $\Delta\vt p$ 是参数误差，$J$ 是观测对参数的雅可比矩阵，$\vt n$ 是噪声向量。最小二乘解满足 $J^{\mathsf T}(\vt y-\vt y_0-J\Delta\vt p)=0$，解出
+\begin{equation}\label{eq:ls-solution}
+\Delta\vt p=(J^{\mathsf T}J)^{-1}J^{\mathsf T}(\vt y-\vt y_0).
+\end{equation}
+若噪声各分量独立、方差为 $\sigma^2$，参数误差的协方差是
+\begin{equation}\label{eq:cov}
+\operatorname{Cov}(\Delta\vt p)=\sigma^2\,(J^{\mathsf T}J)^{-1}.
+\end{equation}
+$J^{\mathsf T}J$ 的特征值越小（对应方向越不敏感），该方向的方差越大。这正是"旋转与深度可以互相补偿"这一事实在统计上的后果：$J$ 在这个混合方向上接近线性相关，$(J^{\mathsf T}J)^{-1}$ 在这个方向上很大。
+
+用前面求出的灵敏度公式可以估算三个量的误差量级（$\sigma$ 为角点噪声，四个角点独立平均会再降低约 $\sqrt{4}=2$ 倍）：
+\begin{center}
+\begin{tabular}{p{2.2cm}p{4.2cm}p{2.2cm}}
+\toprule
+参数 & 误差量级 & 随距离的标度 \\
+\midrule
+横向位置 & $\sigma_x\sim\dfrac{\sigma d}{2f}$ & $\propto d$ \\
+姿态（倾斜） & $\sigma_\theta\sim\dfrac{\sigma d}{2fL\sin\theta_0}$ & $\propto\dfrac{d}{\sin\theta_0}$ \\
+深度 & $\sigma_z\sim\dfrac{\sigma d^2}{4fL}$ & $\propto d^2$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+用蒙特卡洛（每个工况 200 次，$\sigma=0.5$ 像素）检验：
+
+\begin{center}
+\begin{tabular}{ccccccc}
+\toprule
+距离 $d$ & 真实倾角 & 姿态误差标准差 & 深度误差标准差 & 横向位移 P95 & 误差预测（姿态） & 误差预测（深度） \\
+\midrule
+$0.20\,\mathrm m$ & $10^\circ$ & $0.73^\circ$ & $0.03$ cm & $0.1$ cm & $0.84^\circ$ & $0.025$ cm \\
+$0.20\,\mathrm m$ & $20^\circ$ & $0.36^\circ$ & $0.03$ cm & $0.1$ cm & $0.43^\circ$ & $0.025$ cm \\
+$0.50\,\mathrm m$ & $10^\circ$ & $2.00^\circ$ & $0.17$ cm & $0.5$ cm & $2.1^\circ$ & $0.16$ cm \\
+$0.50\,\mathrm m$ & $20^\circ$ & $0.90^\circ$ & $0.17$ cm & $0.5$ cm & $1.1^\circ$ & $0.16$ cm \\
+$1.20\,\mathrm m$ & $10^\circ$ & $3.53^\circ$ & $1.03$ cm & $3.3$ cm & $5.0^\circ$ & $0.90$ cm \\
+$1.20\,\mathrm m$ & $20^\circ$ & $2.24^\circ$ & $0.98$ cm & $3.1$ cm & $2.6^\circ$ & $0.90$ cm \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+预测与实测在量级上一致（多数在 $1.5$ 倍以内）。可以看到三条规律：首先，\textbf{深度误差随距离增长得最快（约 $d^2$）}，在 $1.2$ 米处约 $1$ 厘米；其次，姿态误差随距离增长（约 $d/\sin\theta$），$1.2$ 米处可达几度，越正对越严重；第三，横向位置的误差增长最慢，$1.2$ 米处 P95 约 $3$ 厘米。
+
+\subsection{线性化什么时候失效}
+
+误差传播公式以"代价函数在极小附近是一个碗"为前提。当距离足够远、两个极小的坎低于噪声时，估计值会在两个极小之间跳，或者沿接近平坦的方向滑很远，这时线性化失效，实测误差会明显大于公式（表中 $1.2$ 米、$10^\circ$ 的姿态误差就是一例：预测 $5^\circ$，实测 $3.5^\circ$，但分布已经明显不是单峰）。所以这些公式适合用来判断"误差的量级"，不适合当作精确的误差预测。
+
+\section{两类现象的关系与工程处理}
+
+\subsection{两类现象的对照}
+
+把上面的分析整理成一张表。两类现象都来自同一个几何事实：平面标签在单目相机下能提供的"远近信息"很少；这个"少"的程度由比值 $\varepsilon=L/d$ 度量。
+
+\begin{center}
+\begin{tabular}{p{2.6cm}p{5.0cm}p{5.0cm}}
+\toprule
+ & 代价函数有多个局部极小 & 极小附近存在平坦方向 \\
+\midrule
+表现 & 位姿在两个稳定值之间跳，姿态差约 $2\theta$ & 深度、姿态的估计随噪声偏移，位置可能偏差较大 \\
+何时出现 & 两个极小的深浅差 $G(d)$ 小于噪声 & 平坦方向的曲率小到噪声能推动估计值 \\
+随距离的变化 & $G(d)\approx0.48fL^2/d^2$，随距离迅速减小 & 曲率随距离减小，误差随 $d$（姿态）或 $d^2$（深度）增长 \\
+如何判断 & 歧义度（两候选误差之比）、临界距离 $d^*$ & 重投影误差、残差分布、与运动先验的一致性 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+在真实数据里，两类现象常常同时存在：某一帧先因为噪声选错了分支（姿态跳变），然后在选中的分支附近又因为平坦方向而偏移（深度误差）。由于它们由同一个比值控制，任何让 $\varepsilon$ 变小的操作（推远、换更小的标签、降低分辨率）都会同时加重两者。
+
+\subsection{工程上的判断与处理}
+
+\begin{enumerate}
+  \item \textbf{让求解器返回所有候选。}用 \texttt{cv2.solvePnPGeneric} 配合 \texttt{SOLVEPNP\_IPPE} 或 \texttt{SOLVEPNP\_IPPE\_SQUARE}，可以得到两个候选位姿及各自的误差；默认的 \texttt{solvePnP} 只返回一个解，在歧义情形下可能返回错误分支。
+  \item \textbf{用歧义度做单帧筛选。}计算两个候选误差的比值，超过阈值（如 $0.2$）的帧丢弃或降权。
+  \item \textbf{用物理约束过滤。}机器人位置限制、标签朝向先验、运动连续性都可以排除一部分错误分支。
+  \item \textbf{改变观察几何。}让相机斜着看标签（避免正对），或让标签更大、更近；由 $G(d)\approx0.48fL^2/d^2$，增大标签尺寸是提高 $G$ 的最直接手段。
+  \item \textbf{增加信息源。}多个标签联合（非共面标签效果最可靠；共面标签在布局展开得足够大时也可以）、第二台相机、IMU 与里程计都能补上单目相机缺少的信息。
+\end{enumerate}
+
+\section{整篇的逻辑总结}
+
+把从理想情形到噪声情形的推理链按顺序排一遍，每一行都对应已经推出的结论：
+
+\begin{center}
+\begin{tabular}{p{2.0cm}p{3.4cm}p{5.0cm}p{3.4cm}}
+\toprule
+阶段 & 问题类型 & 解的结构 & 误差来源 \\
+\midrule
+无噪声、精确透视 & 8 个方程、6 个未知数、非线性、超定相容 & 通过平面结构化为"线性单应 + 正交约束"；物理解唯一 & 无 \\
+无噪声、正交近似 & 图像只含旋转左上 $2\times2$ 块 & 两个候选旋转；深度方向不受约束 & 无 \\
+真实透视 & 两个候选都不是精确解 & 第二个候选的误差 $G(d)\approx0.48fL^2/d^2$ & 透视被近似掉的部分 \\
+有噪声 & 方程组不相容，变为非线性最小二乘 & 代价函数有两个局部极小 & 两个极小的深浅差与噪声比较 \\
+有噪声、极小附近 & 局部二次近似 & 存在接近平坦的混合方向 & 噪声被 $(J^{\mathsf T}J)^{-1}$ 放大 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+一句话概括：\textbf{平面标签的单目位姿估计，可用的"远近信息"由比值 $\varepsilon=L/d$ 决定；$\varepsilon$ 大时位姿由图像唯一确定，$\varepsilon$ 小时代价函数出现两个几乎一样深的极小、并在极小附近留下平坦方向；噪声的作用只是把这两个后果暴露出来。}工程上要做的，就是判断当前帧落在哪个区间，再决定是丢弃、过滤，还是补信息。

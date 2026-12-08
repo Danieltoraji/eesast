@@ -1,0 +1,130 @@
+\section{公式速查}
+\addcontentsline{toc}{section}{附录 A：公式速查}
+
+本文统一参数：$f=800$ 像素，主点 $(320,240)$，标签 $5\,\mathrm{cm}\times5\,\mathrm{cm}$（$L=0.025$ m），深度 $0.1$--$1.2$ m，像素噪声标准差 $\sigma$。
+
+\begin{center}
+\begin{tabular}{p{3.4cm}p{10.4cm}}
+\toprule
+主题 & 公式 \\
+\midrule
+针孔投影 & $u=f\dfrac{q_x}{q_z}+c_u,\quad v=f\dfrac{q_y}{q_z}+c_v$ \\
+位姿与相机坐标 & $\vt q=R\vt p+\vt t$ \\
+单应矩阵 & $H=K[\vt r_1\ \vt r_2\ \vt t]$，$\begin{pmatrix}u\\ v\\ 1\end{pmatrix}\sim H\begin{pmatrix}x\\ y\\ 1\end{pmatrix}$ \\
+从单应恢复位姿 & $M=K^{-1}H=\lambda[\vt r_1\ \vt r_2\ \vt t]$，$\vt r_3=\vt r_1\times\vt r_2$ \\
+正交投影近似 & $u=s(r_{11}x+r_{12}y+t_x)+c_u$，$v=s(r_{21}x+r_{22}y+t_y)+c_v$，$s=f/d$ \\
+补全引理 & $(u,v)=(\alpha,-\beta/\alpha)$ 或 $(-\alpha,\beta/\alpha)$，$\alpha=\sqrt{1-\abs{\vt b_1}^2}$，$\beta=\vt b_1\cdot\vt b_2$ \\
+第二个候选的误差 & $G(d)\approx0.48\,fL^2/d^2\approx0.242/d^2$（倾斜 $20^\circ$）\\
+歧义度 & $\mathrm{amb}=\min(\mathrm{err}_1,\mathrm{err}_2)/\max(\mathrm{err}_1,\mathrm{err}_2)$；$>0.2$ 建议丢弃 \\
+临界距离 & $d^*\approx\sqrt{0.242/\sigma}$（m）\\
+横向灵敏度 & $\approx f/d$ 像素/米 \\
+深度灵敏度 & $\approx fL/d^2$ 像素/米 \\
+倾斜灵敏度 & $\approx fL\sin\theta/d$ 像素/弧度 \\
+一阶代偿量 & $\abs{w^*}=\dfrac{d\,\delta\,\sin\theta_0\cos\theta_0}{1+\cos^2\theta_0}$ \\
+代偿残差 & $\mathrm{RMS}^*=\dfrac{fL\,\delta\,\sin\theta_0}{d\sqrt{2(1+\cos^2\theta_0)}}$（像素）\\
+误差标度（量级） & $\sigma_x\sim\dfrac{\sigma d}{f}$，$\sigma_\theta\sim\dfrac{\sigma d}{fL\sin\theta_0}$，$\sigma_z\sim\dfrac{\sigma d^2}{fL}$；四个角点平均后再降约一半 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{数值实验与图}
+\addcontentsline{toc}{section}{附录 B：数值实验与图}
+
+所有脚本都在 \texttt{apriltag-ipple-ambiguity/} 目录下，环境为 Python 3.13 + NumPy + OpenCV 5.0（\texttt{pip install numpy opencv-python}）。
+
+\paragraph{本文使用的脚本（新参数：5 cm 标签、0.1--1.2 m）。}
+\begin{center}
+\begin{tabular}{p{4.8cm}p{9.0cm}}
+\toprule
+脚本 & 作用 \\
+\midrule
+\texttt{study\_5cm.py} & 图像宽度与比值 $\varepsilon$ 随距离的变化；无噪声下第二个候选的误差 $G(d)$；噪声下选错频率与歧义度；临界距离 \\
+\texttt{study\_5cm\_tables.py} & 一阶代偿表、蒙特卡洛误差表、代价函数剖面表、第二个候选的位置误差 \\
+\texttt{example\_numbers.py} & 正文算例（$d=0.4$ m、倾斜 $25^\circ$）的像素、单应矩阵 $H$、两个候选位姿 \\
+\texttt{make\_figures\_5cm.py} & \texttt{fig1\_dual\_solution.png}（两个候选位姿的侧视图）、\texttt{fig2\_ambiguity\_vs\_tilt.png}（歧义度随倾角） \\
+\texttt{make\_figures\_5cm\_2.py} & \texttt{fig3\_coupling.png}（代偿曲线与散点）、\texttt{fig4\_landscape.png}（代价函数剖面）、\texttt{fig5\_gap\_and\_flip.png}（$G(d)$ 与选错频率） \\
+\texttt{make\_fig1\_2d.py}、\texttt{make\_fig2\_single.py} & 上述插图的单图重绘 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{原始参考脚本（20 cm 标签、2--8 m，未用于本文数值）。}
+\texttt{demo\_ippe\_ambiguity.py}（IPPE 双解演示）、\texttt{experiments\_coupling.py}（翻转解位置误差、代偿、蒙特卡洛、双相机、剖面）、\texttt{make\_figures.py}。这些脚本保留下来作为方法参考；它们使用 $L=0.1$ m、距离最大 $8$ m，与本文的参数不同，不能直接混用数字。
+
+\paragraph{运行方式。}在脚本目录下执行
+\begin{verbatim}
+python study_5cm.py
+python study_5cm_tables.py
+python make_figures_5cm.py
+python make_figures_5cm_2.py
+\end{verbatim}
+插图输出在 \texttt{figures\_5cm/} 目录。
+
+\section{与 04 号文档第 3.3--3.5 节的逻辑对照}
+\addcontentsline{toc}{section}{附录 C：逻辑重排说明}
+
+这一节说明原《04-数学推导》第 3.3--3.5 节读起来为什么乱，以及本文如何重排。原文档的结构是：3.1 问题形式化 $\to$ 3.2 平面约束与单应（唯一性）$\to$ 3.3 弱透视极限：恰好两个位姿 $\to$ 3.4 透视极限：误差地形塌陷 $\to$ 3.5 一阶旋转--平移代偿 $\to$ 3.6 结论。
+
+\subsection*{原文档的四个断裂}
+
+\begin{enumerate}
+  \item \textbf{研究对象在换，但没有提示。}3.2 证明的是"精确透视、无噪声时单应恢复唯一"；3.3 讨论的是"换成弱透视模型后有两个候选位姿"。这两个命题针对的是\textbf{不同的模型}，原文档没有说明"这里换了一个近似模型、换的理由是什么"，读者会以为两段在互相矛盾。
+  \item \textbf{"塌陷"没有区分是两个极小的深浅，还是极小附近的平坦程度。}3.4 说距离增大时两个候选的误差都趋于零，把"两个局部极小"和"极小附近有一条平缓方向"放在同一个词里，读者无法判断哪部分在描述全局结构、哪部分在描述局部形状。
+  \item \textbf{一阶代偿公式没有归属。}3.5 给出的 $w^*$、$\mathrm{RMS}^*$ 公式，没有说清它是描述"两个极小之间的路径"，还是"某一个极小附近沿某个方向的形状"，因此与前面的"两个位姿"接不上。
+  \item \textbf{噪声没有位置。}3.3--3.5 全在无噪声的框架里，但读者真正的问题是"有噪声时为什么不唯一"。原文档缺少一句关键的桥：噪声进来后，我们优化的对象从"方程"变成了"代价函数"；无噪声下的两个候选对应代价函数的两个局部极小，而误差大小由局部形状决定。
+\end{enumerate}
+
+\subsection*{重排后的逻辑}
+
+本文先区分两类研究对象：\textbf{没有噪声时的方程组}（问：解有几个？）和\textbf{有噪声时的代价函数}（问：局部极小有几个？各自附近有多平？）。然后按下面的顺序展开：
+
+\begin{enumerate}
+  \item 无噪声、精确透视：$8$ 个方程、$6$ 个未知数、非线性但可化为"单应（线性）+ 正交约束（小型非线性）"；物理解唯一（定理 3.1）。
+  \item 无噪声、正交投影近似：图像只依赖旋转矩阵左上 $2\times2$ 块，补全引理给出两个候选旋转（定理 3.2）；深度方向不受约束。
+  \item 真实透视：两个候选都不是精确解，第二个候选的误差 $G(d)\approx0.48fL^2/d^2$，随距离平方反比衰减。
+  \item 有噪声：方程组变为不相容，问题变成非线性最小二乘；代价函数有两个局部极小，深浅差约为 $G(d)$。
+  \item 两个极小的可比性：把 $G(d)$ 与噪声 $\sigma$ 比较，得到临界距离 $d^*$ 和歧义度判据。
+  \item 单个极小附近的形状：用灵敏度、一阶代偿和误差传播，得到"深度误差随 $d^2$ 增长、姿态误差随 $d$ 增长、两者在同一条平缓方向上同时出现"的结论。
+\end{enumerate}
+
+\subsection*{说法对照}
+
+\begin{center}
+\begin{tabular}{p{5.4cm}p{8.2cm}}
+\toprule
+原文档的说法 & 重排后的精确说法 \\
+\midrule
+"平面目标有两个解" & 精确透视、无噪声时物理解唯一；正交投影近似下有两个候选旋转；真实透视下第二个候选是误差约 $0.48fL^2/d^2$ 的另一个局部极小 \\
+"距离远了误差地形塌陷" & 两个极小的深浅差 $G(d)$ 按 $1/d^2$ 减小；两个极小之间的"坎"也降低，直到低于噪声 \\
+"旋转和平移可以互相代偿" & 这是"某一个极小附近存在一条平缓方向"的定量描述：$w^*$ 与 $\delta$ 成正比、残余误差随距离反比下降 \\
+"噪声下解不唯一" & 分两层看：全局层面是"两个极小哪个更深"，局部层面是"极小附近的平坦方向把噪声放大" \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\section{参考文献与延伸阅读}
+\addcontentsline{toc}{section}{附录 D：参考文献与延伸阅读}
+
+\textbf{入门（点开就能看懂）}
+\begin{enumerate}
+  \item IPPE 官方仓库 README：\url{https://github.com/tobycollins/IPPE}
+  \item OpenCV 官方 \texttt{solvePnP} 教程：\url{https://docs.opencv.org/4.x/d5/d1f/calib3d_solvePnP.html}
+  \item PhotonVision 3D Tracking 文档（歧义度指标与阈值）：\url{https://docs.photonvision.org/en/latest/docs/apriltag-pipelines/3D-tracking.html}
+\end{enumerate}
+
+\textbf{进阶（想深挖再看）}
+\begin{enumerate}[resume]
+  \item T. Collins, A. Bartoli. Infinitesimal Plane-Based Pose Estimation. \emph{International Journal of Computer Vision}, 109(3):252--286, 2014. DOI: 10.1007/s11263-014-0725-5.
+  \item G. Schweighofer, A. Pinz. Robust Pose Estimation from a Planar Target. \emph{IEEE TPAMI}, 28(12):2024--2030, 2006. DOI: 10.1109/TPAMI.2006.252.
+  \item O. Faugeras, F. Lustman. Motion and Structure from Motion in a Piecewise Planar Environment. \emph{IJPRAI}, 2(3):485--508, 1988.
+  \item C.-P. Lu, G. D. Hager, E. Mjolsness. Fast and Globally Convergent Pose Estimation from Video Images. \emph{IEEE TPAMI}, 22(6):610--622, 2000. DOI: 10.1109/34.862199.
+  \item R. Hartley, A. Zisserman. \emph{Multiple View Geometry in Computer Vision}, 2nd ed. Cambridge University Press, 2004.
+  \item E. Olson. AprilTag: A Robust and Flexible Visual Fiducial System. \emph{ICRA} 2011.
+  \item M. Krogius, A. Haggenmiller, E. Olson. Flexible Layouts for Fiducial Tags. \emph{IROS} 2019.
+\end{enumerate}
+
+\textbf{官方文档与代码}
+\begin{enumerate}[resume]
+  \item AprilTag 官方库（位姿部分源码 \texttt{apriltag\_pose.c}）：\url{https://github.com/AprilRobotics/apriltag}
+  \item WPILib AprilTag 介绍（"2D to 3D Ambiguity" 小节）：\url{https://docs.wpilib.org/en/stable/docs/software/vision-processing/apriltag/apriltag-intro.html}
+\end{enumerate}

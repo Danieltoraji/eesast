@@ -1,0 +1,119 @@
+\contentsline {part}{导读：问题与阅读路线}{5}{part*.2}%
+\contentsline {section}{这份文档想解决什么}{5}{section*.3}%
+\contentsline {section}{全文路线图}{5}{section*.4}%
+\contentsline {section}{记号约定}{6}{section*.5}%
+\contentsline {section}{统一数值设定}{6}{section*.6}%
+\contentsline {section}{和 04 号数学文档的关系}{6}{section*.7}%
+\contentsline {part}{第一部分\hspace {1em}线性代数基础}{7}{part.1}%
+\contentsline {section}{\numberline {1.1}路线图：这一部分要准备哪些工具}{7}{section.1.1}%
+\contentsline {subsection}{\numberline {1.1.1}这一部分为什么存在}{7}{subsection.1.1.1}%
+\contentsline {subsection}{\numberline {1.1.2}向量与坐标：同一个箭头，换把尺子数字就变}{8}{subsection.1.1.2}%
+\contentsline {subsection}{\numberline {1.1.3}矩阵是线性映射：它不是表格，是函数}{9}{subsection.1.1.3}%
+\contentsline {subsection}{\numberline {1.1.4}内积、夹角与正交：两个方向有多“同路”}{11}{subsection.1.1.4}%
+\contentsline {subsection}{\numberline {1.1.5}叉积：两个方向的“垂直积木”}{13}{subsection.1.1.5}%
+\contentsline {subsection}{\numberline {1.1.6}旋转矩阵：五条性质与三个自由度}{14}{subsection.1.1.6}%
+\contentsline {subsubsection}{\numberline {1.1.6.1}性质一：转置乘自身等于单位阵（列是标准正交基）}{14}{subsubsection.1.1.6.1}%
+\contentsline {subsubsection}{\numberline {1.1.6.2}性质二：行列式的绝对值必为一，真旋转取正一}{15}{subsubsection.1.1.6.2}%
+\contentsline {subsubsection}{\numberline {1.1.6.3}性质三：保夹角、保原点}{15}{subsubsection.1.1.6.3}%
+\contentsline {subsubsection}{\numberline {1.1.6.4}性质四：逆矩阵就是转置}{16}{subsubsection.1.1.6.4}%
+\contentsline {subsubsection}{\numberline {1.1.6.5}性质五：两个旋转复合还是旋转}{16}{subsubsection.1.1.6.5}%
+\contentsline {subsubsection}{\numberline {1.1.6.6}旋转矩阵的自由度为什么是 3}{16}{subsubsection.1.1.6.6}%
+\contentsline {subsubsection}{\numberline {1.1.6.7}小角度旋转的线性近似（第四部分的主力工具）}{17}{subsubsection.1.1.6.7}%
+\contentsline {subsection}{\numberline {1.1.7}旋转的参数化：欧拉角、轴角与 Rodrigues 公式}{18}{subsection.1.1.7}%
+\contentsline {subsubsection}{\numberline {1.1.7.1}欧拉角：依次绕三个轴转}{19}{subsubsection.1.1.7.1}%
+\contentsline {subsubsection}{\numberline {1.1.7.2}轴角与旋转向量}{19}{subsubsection.1.1.7.2}%
+\contentsline {subsubsection}{\numberline {1.1.7.3}Rodrigues 公式：从轴角到矩阵}{20}{subsubsection.1.1.7.3}%
+\contentsline {subsubsection}{\numberline {1.1.7.4}位姿 = 旋转 + 平移，共 6 个自由度}{21}{subsubsection.1.1.7.4}%
+\contentsline {subsection}{\numberline {1.1.8}齐次坐标：把平移也写成矩阵乘法}{21}{subsection.1.1.8}%
+\contentsline {subsection}{\numberline {1.1.9}秩与零空间：投影到底丢掉了什么}{23}{subsection.1.1.9}%
+\contentsline {subsection}{\numberline {1.1.10}超定方程与最小二乘：没有精确解时怎么办}{25}{subsection.1.1.10}%
+\contentsline {subsection}{\numberline {1.1.11}一阶近似与雅可比矩阵：误差是怎么被放大的}{27}{subsection.1.1.11}%
+\contentsline {subsubsection}{\numberline {1.1.11.1}一维：用切线代替曲线}{27}{subsubsection.1.1.11.1}%
+\contentsline {subsubsection}{\numberline {1.1.11.2}多元：雅可比矩阵}{28}{subsubsection.1.1.11.2}%
+\contentsline {subsubsection}{\numberline {1.1.11.3}误差如何从观测传到参数}{29}{subsubsection.1.1.11.3}%
+\contentsline {subsection}{\numberline {1.1.12}本部分小结：工具清单}{30}{subsection.1.1.12}%
+\contentsline {part}{第二部分\hspace {1em}相机基础}{30}{part.2}%
+\contentsline {section}{\numberline {2.1}路线图：从三维点到像素的三步}{30}{section.2.1}%
+\contentsline {subsection}{\numberline {2.1.1}四个坐标系：每个解决一类问题}{32}{subsection.2.1.1}%
+\contentsline {subsection}{\numberline {2.1.2}世界系到相机系：刚体变换}{33}{subsection.2.1.2}%
+\contentsline {subsection}{\numberline {2.1.3}针孔成像：相似三角形与那个要命的除法}{34}{subsection.2.1.3}%
+\contentsline {subsection}{\numberline {2.1.4}从毫米到像素：内参矩阵}{36}{subsection.2.1.4}%
+\contentsline {subsection}{\numberline {2.1.5}完整投影公式}{38}{subsection.2.1.5}%
+\contentsline {subsection}{\numberline {2.1.6}反过来：一个像素对应一条射线}{39}{subsection.2.1.6}%
+\contentsline {subsection}{\numberline {2.1.7}平面标签：四个角点与单应矩阵}{41}{subsection.2.1.7}%
+\contentsline {subsection}{\numberline {2.1.8}标定与畸变：为什么本文可以不管它们}{43}{subsection.2.1.8}%
+\contentsline {subsubsection}{\numberline {2.1.8.1}标定在求什么}{43}{subsubsection.2.1.8.1}%
+\contentsline {subsubsection}{\numberline {2.1.8.2}径向畸变：直线为什么会变弯}{44}{subsubsection.2.1.8.2}%
+\contentsline {subsubsection}{\numberline {2.1.8.3}为什么本文直接忽略}{44}{subsubsection.2.1.8.3}%
+\contentsline {subsection}{\numberline {2.1.9}数值例子：把本部分公式完整跑一遍}{45}{subsection.2.1.9}%
+\contentsline {subsection}{\numberline {2.1.10}本部分小结}{46}{subsection.2.1.10}%
+\contentsline {part}{第三部分\hspace {1em}理想情形：没有噪声时，四个角点能确定位姿吗}{46}{part.3}%
+\contentsline {section}{\numberline {3.1}问题、方程，以及求解前的性质判断}{47}{section.3.1}%
+\contentsline {subsection}{\numberline {3.1.1}已知量、未知量与测量值}{47}{subsection.3.1.1}%
+\contentsline {subsection}{\numberline {3.1.2}把测量值和未知数联系起来的方程}{47}{subsection.3.1.2}%
+\contentsline {subsection}{\numberline {3.1.3}求解之前：先判断这是一个什么样的问题}{47}{subsection.3.1.3}%
+\contentsline {paragraph}{（1）方程个数多于未知数个数，是超定问题。}{48}{paragraph*.11}%
+\contentsline {paragraph}{（2）方程是非线性的。}{48}{paragraph*.12}%
+\contentsline {paragraph}{（3）四个点共面，这提供了一个可以利用的消元结构。}{48}{paragraph*.13}%
+\contentsline {paragraph}{（4）退化风险。}{48}{paragraph*.14}%
+\contentsline {paragraph}{（5）预期。}{48}{paragraph*.15}%
+\contentsline {subsection}{\numberline {3.1.4}一个具体例子}{48}{subsection.3.1.4}%
+\contentsline {section}{\numberline {3.2}第一步：把测量方程化成线性问题（单应矩阵）}{49}{section.3.2}%
+\contentsline {subsection}{\numberline {3.2.1}一个像素等价于一条射线}{49}{subsection.3.2.1}%
+\contentsline {subsection}{\numberline {3.2.2}利用共面性消去四个相机坐标}{49}{subsection.3.2.2}%
+\contentsline {subsection}{\numberline {3.2.3}判断这个线性系统：秩、零空间与尺度}{49}{subsection.3.2.3}%
+\contentsline {paragraph}{退化情形。}{50}{paragraph*.16}%
+\contentsline {subsection}{\numberline {3.2.4}用具体例子验证}{50}{subsection.3.2.4}%
+\contentsline {section}{\numberline {3.3}第二步：从单应矩阵恢复位姿}{50}{section.3.3}%
+\contentsline {subsection}{\numberline {3.3.1}把位姿从 $H$ 里"取出来"}{50}{subsection.3.3.1}%
+\contentsline {subsection}{\numberline {3.3.2}先数未知数与约束}{50}{subsection.3.3.2}%
+\contentsline {subsection}{\numberline {3.3.3}符号的选择与唯一性}{51}{subsection.3.3.3}%
+\contentsline {subsection}{\numberline {3.3.4}用具体例子验证}{51}{subsection.3.3.4}%
+\contentsline {section}{\numberline {3.4}把透视减弱：另一个极限下的问题}{51}{section.3.4}%
+\contentsline {subsection}{\numberline {3.4.1}图像里"透视"的强度由什么决定}{51}{subsection.3.4.1}%
+\contentsline {subsection}{\numberline {3.4.2}正交投影模型，以及它的性质}{52}{subsection.3.4.2}%
+\contentsline {paragraph}{求解之前先判断这个模型下的问题性质。}{52}{paragraph*.17}%
+\contentsline {subsection}{\numberline {3.4.3}求解：补全引理与两个候选旋转}{53}{subsection.3.4.3}%
+\contentsline {paragraph}{一个具体例子。}{53}{paragraph*.18}%
+\contentsline {subsection}{\numberline {3.4.4}这个极限模型里深度不受约束}{54}{subsection.3.4.4}%
+\contentsline {section}{\numberline {3.5}真实透视下，两个候选位姿相差多少}{54}{section.3.5}%
+\contentsline {subsection}{\numberline {3.5.1}量级估计}{54}{subsection.3.5.1}%
+\contentsline {subsection}{\numberline {3.5.2}实测}{54}{subsection.3.5.2}%
+\contentsline {subsection}{\numberline {3.5.3}两个候选位姿的位置关系}{55}{subsection.3.5.3}%
+\contentsline {section}{\numberline {3.6}本部分的推理回顾}{55}{section.3.6}%
+\contentsline {part}{第四部分\hspace {1em}有噪声时：问题变成估计，误差从哪里来}{56}{part.4}%
+\contentsline {section}{\numberline {4.1}有噪声时，问题变成了什么}{56}{section.4.1}%
+\contentsline {subsection}{\numberline {4.1.1}观测模型}{56}{subsection.4.1.1}%
+\contentsline {subsection}{\numberline {4.1.2}求解之前：问题性质发生了什么变化}{56}{subsection.4.1.2}%
+\contentsline {subsection}{\numberline {4.1.3}误差的定义}{57}{subsection.4.1.3}%
+\contentsline {section}{\numberline {4.2}代价函数的整体结构：两个局部极小}{57}{section.4.2}%
+\contentsline {subsection}{\numberline {4.2.1}两个局部极小确实存在}{57}{subsection.4.2.1}%
+\contentsline {subsection}{\numberline {4.2.2}两个极小的"深浅差"随距离怎么变}{57}{subsection.4.2.2}%
+\contentsline {subsection}{\numberline {4.2.3}噪声让"哪个是全局最小"变得随机}{58}{subsection.4.2.3}%
+\contentsline {subsection}{\numberline {4.2.4}由深浅差估计临界距离}{59}{subsection.4.2.4}%
+\contentsline {subsection}{\numberline {4.2.5}姿态误差与位置误差的一个区别}{59}{subsection.4.2.5}%
+\contentsline {section}{\numberline {4.3}一个极小附近的形状：深度和姿态的误差}{59}{section.4.3}%
+\contentsline {subsection}{\numberline {4.3.1}图像对每个参数单独变化的敏感度}{59}{subsection.4.3.1}%
+\contentsline {paragraph}{（1）横向平移。}{59}{paragraph*.19}%
+\contentsline {paragraph}{（2）沿光轴的平移（深度）。}{60}{paragraph*.20}%
+\contentsline {paragraph}{（3）倾斜。}{60}{paragraph*.21}%
+\contentsline {paragraph}{三者的比较。}{60}{paragraph*.22}%
+\contentsline {subsection}{\numberline {4.3.2}一个几乎不改变图像的方向：旋转与深度可以互相补偿}{60}{subsection.4.3.2}%
+\contentsline {paragraph}{严格的一阶代偿。}{60}{paragraph*.23}%
+\contentsline {subsection}{\numberline {4.3.3}噪声如何变成参数误差}{62}{subsection.4.3.3}%
+\contentsline {subsection}{\numberline {4.3.4}线性化什么时候失效}{63}{subsection.4.3.4}%
+\contentsline {section}{\numberline {4.4}两类现象的关系与工程处理}{63}{section.4.4}%
+\contentsline {subsection}{\numberline {4.4.1}两类现象的对照}{63}{subsection.4.4.1}%
+\contentsline {subsection}{\numberline {4.4.2}工程上的判断与处理}{64}{subsection.4.4.2}%
+\contentsline {section}{\numberline {4.5}整篇的逻辑总结}{64}{section.4.5}%
+\contentsline {section}{\numberline {A}公式速查}{64}{appendix.A}%
+\contentsline {section}{附录 A：公式速查}{64}{appendix.A}%
+\contentsline {section}{\numberline {B}数值实验与图}{65}{appendix.B}%
+\contentsline {section}{附录 B：数值实验与图}{65}{appendix.B}%
+\contentsline {paragraph}{本文使用的脚本（新参数：5 cm 标签、0.1--1.2 m）。}{65}{paragraph*.24}%
+\contentsline {paragraph}{原始参考脚本（20 cm 标签、2--8 m，未用于本文数值）。}{66}{paragraph*.25}%
+\contentsline {paragraph}{运行方式。}{66}{paragraph*.26}%
+\contentsline {section}{\numberline {C}与 04 号文档第 3.3--3.5 节的逻辑对照}{66}{appendix.C}%
+\contentsline {section}{附录 C：逻辑重排说明}{66}{appendix.C}%
+\contentsline {section}{\numberline {D}参考文献与延伸阅读}{68}{appendix.D}%
+\contentsline {section}{附录 D：参考文献与延伸阅读}{68}{appendix.D}%

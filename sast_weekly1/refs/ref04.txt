@@ -1,0 +1,136 @@
+URL: https://mp.weixin.qq.com/s/PgpXsmZdVY-pks0AZbzkcw
+TITLE: SAST Weekly | 如何简单的训练一个自己的决策模型
+AUTHOR: 电子科协软件部
+PUBLISH: 2026-10-20 19:29
+CHARS: 6200
+
+id="js_content" style="visibility: hidden; opacity: 0; "> 
+
+SAST Weekly 是由电子工程系学生科协推出的科技系列推送，内容涵盖信息领域技术科普、研究前沿热点介绍、科技新闻跟进探索等多个方面，帮助同学们增长姿势，开拓眼界，每周更新，欢迎关注！欢迎愿意分享知识的同学投稿至 eesast@mail.tsinghua.edu.cn，期待你的作品！
+
+思考：
+
+大语言模型已经能够写文章、编代码、分析和讨论问题。但如果我们只是想让 AI 做一个简单的决定，它真的需要先自回归的说出一段话吗？
+
+01
+
+关于 TypeSafe Jev
+
+2026 年 9 月，AI 公司 TypeSafe AI 发布了名为 Jev 的新模型，并将它称为首个公开发布的 System One Model。
+
+typesafe.ai
+
+传统 LLM 必须逐个生成 Token，再由程序解析文字； Jev 直接输出预定义类型的答案、采用概率真正反映模型对答案的不确定性，减少文本生成与解析所需的开销，并且决策输出不依赖自回归解码循环。对于 Clef 一类开源实现中，模型先处理输入状态、问题及候选项，再通过专门的决策头一次计算所需的候选分数，节省逐个生成输出 Token 的流程。
+ 同时 TypeSafe 把其校准决策训练方法称为 RLCD，让概率与实际正确率更加一致。不过，TypeSafe 尚未公开足以完整复现 Jev 的内部架构与训练细节。
+
+02
+
+如何改造一个类 Jev 的决策模型
+
+由于Jev 的完整架构和方法没有公开。因此，本文借助开源项目 Unslosh 所提供的 FastDecisionModel，在 Qwen3.5-0.8B 上添加专门的决策头进行改造——
+
+简要的 LLM 架构 &
+对 Qwen3.5-0.8B 的改造
+
+常见自回归语言模型可简要拆成两个部分：
+把输入 Token 转换为随上下文变化的隐藏状态，提取语义与上下文信息；
+
+语言模型输出头（LM head）：将隐藏状态映射到词表上的下一个 Token 分数，再通过采样或贪心解码逐步生成文本；
+
+一个极简的 LLM 架构如下 SVG 所展示：
+01 / TOKEN 序列DISCRETEtoken₁token₂token₃token₄02 / 嵌入 · EMBEDDINGLOOKUPToken 嵌入+位置嵌入=输入表示 XTRANSFORMER BLOCK · ×n 层堆叠RESIDUAL · SKIP PATH输入 x03 / PRE-NORMSTABILIZATION层归一化 LayerNorm04 / SELF-ATTENTION · 掩码多头注意力Q · K · Vsoftmax( mask(Q·Kᵀ/√d) ) · VXQ 查询K 键V 值Q·Kᵀ/√d−∞−∞−∞−∞−∞−∞mask: −∞softmax注意力权重每行 Σ = 1×V上下文向量 zΣ wᵢ·vᵢ×n HEADS拼接 Concat输出投影 W_O+05 / 残差相加x + f(x)06 / PRE-NORMSTABILIZATION层归一化 LayerNorm07 / FEED-FORWARDNONLINEAR前馈网络 · GELU 非线性y = W₂ · GELU( W₁·x )　升维 → 降维+08 / 残差相加x + g(x)输出 → 送入下一层09 / FINAL NORMSTABILIZATION最终层归一化 LayerNorm10 / OUTPUT HEADSAMPLING线性输出层 → Softmax 概率分布logits → P( next token )token₅
+预测下一个：token₅
+自回归：token₅ 接回输入 → 继续生成 token₆
+
+参考 Build-A-Large-Language-Model 的架构的 LLM
+
+其中 Tokenizer 将句子划分为若干 Token，例如 [我，是，谁]，每个 Token 查询被训练后的词嵌入表成为包含其丰富语义信息的高维向量，再经过由多头自注意力机制、前馈神经网络和残差连接等组成的 Transformer 模块，逐步融合上下文信息，最后通过输出层（LM Head）预测下一个 Token 的概率，并以自回归方式逐步生成文本。
+ Qwen3.5-0.8B 是一个约 0.8B 级别的预训练模型。本文无需特别关心包括 Transformer 在内的实现（篇幅原因有兴趣的可以自行了解），我们直接利用模型已经学习到的文本语义表示能力，改变其输出决策的方式。也即是，只需要复用 LM Head 的原有权重，为候选项构建词汇语义先验，但不使用其生成功能。
+ 我们将当前状态、问题描述和候选选项编码后交给 Qwen 本身进行一次输入处理计算上下文隐藏状态，再由决策头结合这些表示，提取各候选项相关的上下文信息计算分数（Logits），最后将分数转换为概率，得到结构化决策结果。
+ 这里以一个经典垃圾邮件分类的场景为例，介绍 Unsloth 支持的 Clef 风格决策模型的实现：（选择这个场景是因为这是 BERT 和传统 NLP 的经典应用场景）：
+ 将待分类的邮件作为状态（State），将是否是垃圾邮件作为问题（Question），并将其定义为具有 True 和 False 候选答案的二元判断任务（Noul，另外类型还有选择型 Choice、打分型返回等级概率分布和期望分数 Score）。
+ 与传统 LLM 直接生成文字不同，决策模型会将状态、问题及候选项组织成统一输入，经过 Tokenizer 和预训练语言模型主干，得到包含上下文信息的隐藏状态，直接交给新决策头。
+
+Unsloth 架构
+
+Clef 新增了联合模式头（Joint Schema Head），根据各问题和候选项在输入序列中的 Token 位置，对隐藏状态做区间平均池化，并读 LM Head 权重，为候选项构建词汇语义向量。
+ 各候选项作为查询，通过交叉注意力从完整输入的隐藏状态中提取与自己相关的证据。使用小型的 Transformer Decoder，使多个问题能够相互交换信息，并继续关注原输入内容。最后将候选项表示、问题表示和词汇先验组合，利用相似度与小型神经网络计算各候选项的 Logits。
+ 这种改造保留预训练主干的语言表示能力，改变模型的输出结构和训练目标，使其从文本生成转向结构化概率决策。
+
+一张让 AI 生成的示意图
+
+附加 LoRA 进行后训练
+
+该部分在已经完成预训练的 Qwen3.5-0.8B 基础上，进行结构化决策任务的监督微调（SFT）。常见的 LLM 训练模型根据指令生成正确的回答 Token 的指令微调有一些差别，决策式 SFT 主要是训练模型根据输入状态、问题和候选项，直接预测更符合目标标签的概率分布。SFT 的方法能够冻结 Qwen3.5-0.8B 的模型权重，用 LoRA 在选定的线性投影层中添加低秩矩阵，对权重进行诸如下述变化：
+
+W 来自 Qwen 的训练权重保持冻结，A 和 B 是新增的可训练矩阵。Unsloth 的 Clef 实现会针对语言主干的相关注意力和 MLP 投影层注入 LoRA。另外虽然 Qwen 的权重冻结，但是在反向传播的过程中仍然要参与计算，以及决策头属于新增的完整神经网络模块，其参数直接参与优化。
+ 在训练前，我们还需要构建数据集。一条可能的数据结构如下，其中，state 提供内容，questions 定义任务，而 gold 给出训练目标。
+
+数据样例
+
+每次训练时先计算一次 Logits，再利用 Softmax 得到预测概率，并通过交叉熵损失衡量预测分布与监督目标的差异。反向传播时，梯度经过决策头和语言主干传播，更新新增决策头与 LoRA 参数，即：
+ 设一个问题具有 K 个候选项，决策头产生的 Logits 为：
+
+各候选项的预测概率为：
+
+对于监督目标分布，交叉熵损失为：
+
+这里 y 可以是 One-hot Label，也可以是软标签（Soft Label）。实际训练时，还会对训练批次中的问题损失取平均。 在 LoRA 微调中，线性层的有效权重可表示为：
+
+A、B 为可训练的低秩矩阵，alpha 为常见 LoRA 缩放系数。 因此，优化目标可表示为： 
+
+其中，N 为当前批次中的有效决策问题数量。优化器根据梯度更新 LoRA 参数和决策头参数。
+ 通过反向传播，损失函数的梯度沿计算图传递至决策头及注入 LoRA 的语言主干层。
+
+Unsloth 源码
+
+选择已有开源数据集
+
+可以在 HF 上选择一些合适的数据集以方便训练，比如 LocalLLaMA/typed-decisions、tasksource/procedural-typed-decisions，由于篇幅原因，具体训练细节可以阅读下方的参考链接等自行了解。
+ 当然在上述数据集训练完成后，如果你想用于一些小游戏场景，比如贪吃蛇，也可以先用启发式搜索等方式构建一些数据进行模仿学习（or 策略蒸馏）。但是需要注意过拟合，比如启发式搜索总是在食物在右侧、右侧没有蛇身时选择向右，模型可能学到当食物在右边就向右、即使其中是一个封闭空间（有意思的是有时通过启发式搜索的数据训练后决策还能够做得比原本的启发式明显更优）。也需要关注检查原通用情景下测试集的指标，判断通用能力是否下降，而非不应该只关注 Loss。
+
+03
+
+有趣的玩法
+
+以下是笔者把自己的模型接入了一个 vibe 的贪吃蛇小游戏中，每一步给出一个整个游戏局面的时时坐标信息，让决策模型选择方向进行自动操控。
+
+把训练后的类 Jev 模型接入贪吃蛇等实时游戏
+
+在效率上，笔者是在云容器的 RTX3090 上进行训练和启用决策模型服务的，在容器上测试单个请求耗时仅有 80ms 左右，在 SSH 隧道的延时下能能够做到 160ms 左右。
+
+响应测试
+
+事实上， Qwen3.5 是支持视觉能力等，但是此处没有使用，而只是时时把文本式坐标信息反馈给模型决策。有兴趣的读者也可以尝试利用其做一个辅助 Agent 自动进行快速决策的 Computer Use（视觉操作计算机）的决策模型（当然你可能还需要使用无障碍树、DOM、操作接口等）。有意思的是，许多的开源决策模型都是基于 Qwen 系列构建的（比如经典的 Qwen3.8-27B）。
+04
+
+讨论
+
+正如前文提到的，过去传统邮件分类等任务通过 NLP（自然语言处理）或以 BERT 为代表的预训练语言模型微调方法实现：
+ 传统统计 NLP 通过提取文本特征，再训练分类器：例如传统文本分类一般将邮件转换为计算机能够处理的数值特征，再利用朴素贝叶斯、逻辑回归或支持向量机等算法进行分类。包括例如词袋模型通过统计词语出现次数来表示文本。这类方法的主要优势是结构简单、训练速度快、计算资源需求较低，而且适合建立容易复现的分类基线。但它也存在局限，比如难以直接建模完整句子的语义关系。
+ BERT 则是利用上下文语义表示完成分类，于 2018 年由 Google 研究者提出，通过大规模文本预训练，将输入文本转换为上下文相关的隐藏向量，从而更好地捕捉一段文本中的语义信息。在典型的垃圾邮件分类任务中，开发者可以在预训练 BERT 上增加一个分类头，利用整段文本的聚合表示计算类别分数。例如将邮件划分为垃圾和有用，并通过带有标签的邮件数据对模型进行监督微调。BERT 的主要优势在于利用预训练获得的上下文语言表示；同时，由于它采用编码器架构，文本分类通常只需要一次前向传播，同样无须逐 Token 生成回答。
+ 不过，标准 BERT 分类头通常针对预先确定的类别集合进行训练。例如，最初训练的是垃圾邮件和正常邮件的二分类器，当任务变成亲友邮件、工作邮件、垃圾邮件等新类别时，通常需要调整分类头并使用相应数据重新训练或微调。当然 BERT 本身并非无法处理动态候选项，只是这一能力并不是传统固定类别分类头直接提供的。
+
+Jev、Clef 类决策模型更希望模型根据输入的状态、问题及候选项，直接给出受约束的结构化判断。与标准 BERT 分类器不同，Clef 将候选答案的描述也作为输入的一部分，并通过 Joint Schema Head 为候选项分别计算分数。这使得同一个决策接口可以处理不同形式的问题，并允许不同请求使用不同的候选项集合。比如我们不仅关心是否为垃圾邮件，还可以决策应该交给哪个部门处理该邮件，而无须将所有问题预先合并成一个固定的分类标签集合。
+ 这并代表从模型天然理解所有新任务和判断准确。这仍然依赖预训练知识、决策微调数据和实际任务分布（有意思的是有人曾测试通过决策模型与纯正态分布决策效果的对比，可以参考文末的链接）。
+ 事实上，不少人认为前阵子的 Jev 热潮本质上是类似 BERT 的文艺复兴。
+ 由于篇幅原因，并没有展开代码和训练细节，但是诸如 Unsloth 的开源框架已经提供了较方便的训练方式。
+
+参考文献和项目链接
+Unsloth: https://github.com/unslothai/unsloth
+
+TypeSafe AI：Introducing System One Models & Jev，2026.09.15（https://typesafe.ai/blog/introducing-system-one-models-and-jev）
+
+Qwen3.5-0.8B: https://huggingface.co/Qwen/Qwen3.5-0.8B
+
+Cloudflare, Introducing Clef: our open-source decision models, and new RL fine-tuning platform, 2026；Cloudflare, joint_schema_model.py, Hugging Face.（or https://blog.cloudflare.com/clef-decision-models/）
+
+关于正态分布决策和 Jev 类决策的对比：https://www.zhihu.com/question/2084281918074385700/answer/2085397108132145092 or https://github.com/karminski/Jev-Quantum
+
+可参考数据集：
+LocalLLaMA/typed-decisions:https://huggingface.co/datasets/LocalLLaMA/typed-decisions
+
+tasksource/procedural-typed-decisions: https://huggingface.co/datasets/tasksource/procedural-typed-decisions
+
+撰稿 | 杨钧富
+审核 | 张国安 赵禹晋

@@ -1,0 +1,662 @@
+% =========================================================================
+%  单目相机看平面标签：从线性代数到噪声下的位姿歧义
+%  第二部分：相机基础  （part2.tex）
+% =========================================================================
+
+\section{路线图：从三维点到像素的三步}\label{p2:sec}
+
+这一部分把前面准备好的工具接到相机上。目标只有一个：\textbf{把“三维世界里的一个点”到“照片上的一个像素”这条链路上的每一步都写清楚}，最后得到整份讲义最核心的公式
+\begin{equation}\label{p2:eq-core}
+  \begin{bmatrix}u\\v\\1\end{bmatrix}
+  \;\sim\;
+  K\begin{bmatrix}R & \mathbf{t}\end{bmatrix}
+  \begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}.
+\end{equation}
+
+先别被这个式子吓到。它其实就是一句话：
+
+\begin{center}
+\textbf{先把点从世界坐标“搬”到相机坐标（$R,\mathbf{t}$），再除以深度做透视，最后用相机内部参数 $K$ 换算成像素。}
+\end{center}
+
+这一部分会按这个顺序一步一步来：第~\ref{p2:frames} 节先把四个坐标系排好队；第~\ref{p2:rigid} 节讲世界系到相机系的刚体变换；第~\ref{p2:pinhole} 节用相似三角形推出针孔成像；第~\ref{p2:K} 节推出内参矩阵 $K$；第~\ref{p2:fullproj} 节把三者合并成式~\eqref{p2:eq-core}；第~\ref{p2:backproj} 节反过来问“一个像素对应什么”；第~\ref{p2:tag} 节把镜头对准平面标签，给出单应矩阵这个结论；第~\ref{p2:calib} 节简单交代标定和畸变；第~\ref{p2:numeric} 节用一组统一数值把本部分的公式完整跑一遍；第~\ref{p2:summary} 节收尾。
+
+\subsection{四个坐标系：每个解决一类问题}\label{p2:frames}
+
+你给桌上的标签拍一张照片。这个场景里，“同一个几何事实”可以用好几种方式描述，每种描述都需要一套坐标系。我们把它们列清楚：
+
+\begin{enumerate}
+  \item \textbf{世界坐标系}（本讲义里就取标签坐标系）。原点放在标签中心，$x$ 轴沿标签一条边向右，$y$ 轴沿另一条边向上，$z$ 轴垂直于标签表面、指向观察者。这样四个角点的坐标是固定的 $(\pm L,\pm L,0)$，跟相机摆在哪里毫无关系。它回答的问题：\emph{标签长什么样、点与点的相对位置是什么}。
+  \item \textbf{相机坐标系}。原点放在相机光心，$x$ 轴指向图像右方，$y$ 轴指向图像下方，$z$ 轴指向相机前方（景物方向）。它回答的问题：\emph{这个点在相机“眼里”是什么位置}。为什么非要用相机系？因为投影公式（除以 $z$）只有在相机系里才成立。
+  \item \textbf{归一化像平面}。想象在相机前方 $z=1$ 处放一块虚拟屏幕，把三维点沿光线投上去，落点坐标记作 $(x_n,y_n)$。它回答的问题：\emph{这个点落在相机的哪个方向}。它把“焦距多长、像素多大”这些相机内部的东西暂时剥掉，只留下纯几何的方向信息。
+  \item \textbf{像素坐标系}。就是你从图像数组里读出来的 $(u,v)$。$u$ 是列号（向右增大），$v$ 是行号（向下增大）。它回答的问题：\emph{这个点在照片的哪一个格子上}。
+\end{enumerate}
+
+用一张表总结它们的分工：
+
+\begin{table}[htbp]
+  \centering
+  \small
+  \caption{四个坐标系的对比}\label{p2:tab-frames}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    坐标系 & 原点 & 单位 & 主要用途 \\
+    \midrule
+    世界系（标签系） & 标签中心 & 米 & 描述标签的几何（角点坐标） \\
+    相机系 & 相机光心 & 米 & 做透视投影（除以 $z$） \\
+    归一化像平面 & 光心正前方 $z=1$ & 无量纲 & 分离“方向”与“相机参数” \\
+    像素系 & 图像左上角 & 像素 & 表达观测量 $(u,v)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\textbf{为什么需要这么多坐标系？} 因为它们分别对应“问题里不同的角色”。标签是物体，物体自身的几何用物体坐标描述最自然；投影是相机的生理过程，只有站在相机原点看才最简单；而我们的测量值又是像素。每换一次坐标系，就是在回答一类问题；把它们串联起来的那根线，就是本部分要推的投影公式。你可以把它想象成寄快递：寄件人写自己熟悉的地址（世界系），快递公司用分拣中心的坐标（相机系），最后送到你家门口的门牌号（像素系）——地址的形式一直在变，但那个包裹（三维点）始终是同一个。
+
+再来确认一下相机系的“左右手”问题。相机系 $x$ 向右、$y$ 向下、$z$ 向前。用叉积（第一部分第~\ref{p1:cross} 节）验证：在真实空间里，右手从“右”弯向“下”，大拇指指向“远离自己”的方向，也就是屏幕上“往里”的方向——那正是相机前方。所以 $\mathbf{x}\times\mathbf{y}=\mathbf{z}$，相机系是\textbf{右手系}。这个约定非常重要：后面推导投影符号时，如果换成一个左手系，公式里就会莫名其妙多出负号。
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, node distance=15mm, every node/.style={font=\small}]
+\node (world) [draw, rounded corners=2pt, fill=blue!5, inner sep=3pt, align=center] {世界系 $\{W\}$\\[-2pt]{\scriptsize（本讲义取标签系）}};
+\node (cam)   [draw, rounded corners=2pt, fill=blue!5, inner sep=3pt, right=of world] {相机系 $\{C\}$};
+\node (norm)  [draw, rounded corners=2pt, fill=blue!5, inner sep=3pt, right=of cam] {归一化像平面};
+\node (pix)   [draw, rounded corners=2pt, fill=blue!5, inner sep=3pt, right=of norm] {像素系 $(u,v)$};
+\draw[->] (world) -- node[above,font=\scriptsize]{$R,\vt t$} (cam);
+\draw[->] (cam) -- node[above,font=\scriptsize]{除以 $Z_c$} (norm);
+\draw[->] (norm) -- node[above,font=\scriptsize]{乘 $K$} (pix);
+\node[below=4mm of cam, font=\scriptsize] {相机系：$x_c$ 右、$y_c$ 下、$z_c$ 前（右手系）};
+\end{tikzpicture}
+\captionof{figure}{四个坐标系以及它们之间的变换：外参 $(R,\vt t)$ 把世界系搬到相机系，透视除法得到归一化像平面，再乘内参 $K$ 得到像素。}
+\end{center}
+
+\subsection{世界系到相机系：刚体变换}\label{p2:rigid}
+
+同一个点，在世界系里坐标是 $\mathbf{p}=(X,Y,Z)^\top$（本讲义中世界系就是标签系），在相机系里坐标是 $\mathbf{q}=(X_c,Y_c,Z_c)^\top$。两者差一个\textbf{刚体变换}：
+\begin{equation}\label{p2:eq-rigid}
+  \mathbf{q} = R\,\mathbf{p}+\mathbf{t},
+  \qquad R\in\SO{3},\ \mathbf{t}\in\R^3 .
+\end{equation}
+用第一部分第~\ref{p1:hom} 节的齐次写法，就是
+\begin{equation}\label{p2:eq-rigid-hom}
+  \begin{bmatrix}\mathbf{q}\\1\end{bmatrix}
+  =
+  \begin{bmatrix}R&\mathbf{t}\\\mathbf{0}^\top&1\end{bmatrix}
+  \begin{bmatrix}\mathbf{p}\\1\end{bmatrix}.
+\end{equation}
+
+\textbf{这个式子在说什么？} $R$ 回答“标签的三个轴在相机眼里分别指向哪里”，$\mathbf{t}$ 回答“标签中心在相机眼里的位置”。分开看就很容易理解：$R$ 只跟姿态有关，$\mathbf{t}$ 只跟位置有关。这六个数字（$R$ 三个自由度、$\mathbf{t}$ 三个）就是第三部分要解的全部未知数。
+
+前面讲过要“按列读矩阵”，这里正好用上。把 $R$ 按列写成
+\begin{equation}
+  R=\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{c}_3\end{bmatrix},
+\end{equation}
+则 $\mathbf{c}_1=R(1,0,0)^\top$ 就是标签 $x$ 轴在相机系里的方向；$\mathbf{c}_2$ 是标签 $y$ 轴的方向；$\mathbf{c}_3$ 是标签 $z$ 轴（法向）的方向。因为 $R^\top R=I$，这三列构成一组标准正交基——这和第一部分推导的旋转矩阵性质完全一致。
+
+\begin{remark}[刚体变换的数值例子（本部分统一数值设定）]
+本部分所有数值例子都用同一套设定：焦距 $f=800$ 像素，主点 $(c_x,c_y)=(320,240)$，图像尺寸 $640\times480$。标签是一个 $5$ 厘米 $\times$ $5$ 厘米的正方形，即半边长 $L=0.025$ m；本部分所有例子的深度都落在 $0.1$–$1.2$ 米的分析范围内。相机系按 OpenCV 约定：$x$ 右、$y$ 下、$z$ 前；标签系：$x$ 右、$y$ 上、$z$ 朝外。
+
+先定一个位姿。一个“正对着相机”的标签，其标签 $z$ 轴应该指向相机，也就是相机系的 $-z$ 方向；标签 $x$ 轴保持向右，标签 $y$ 轴向上而相机系 $y$ 轴向下。这样的姿态对应的旋转矩阵是
+\begin{equation}
+  R_0=\begin{bmatrix}1&0&0\\0&-1&0\\0&0&-1\end{bmatrix},
+\end{equation}
+（把标签系的两个轴翻一下，就摆正了）。再让标签“上边缘向后仰” $20^\circ$，相当于在相机系里绕 $x$ 轴转 $-20^\circ$，即
+\begin{equation}
+  R=R_x(-20^\circ)\,R_0,
+\end{equation}
+算出数值：
+\begin{equation}\label{p2:eq-Rexample}
+  R=\begin{bmatrix}
+    1 & 0 & 0\\
+    0 & -\cos20^\circ & -\sin20^\circ\\
+    0 & \sin20^\circ & -\cos20^\circ
+  \end{bmatrix}
+  =\begin{bmatrix}
+    1 & 0 & 0\\
+    0 & -0.9396926 & -0.3420201\\
+    0 & 0.3420201 & -0.9396926
+  \end{bmatrix}.
+\end{equation}
+（检查：三列长度都是 $1$，两两内积为 $0$，行列式等于 $1$，满足第一部分的旋转矩阵要求。）最后平移取
+\begin{equation}
+  \mathbf{t}=\begin{bmatrix}0.02\\-0.01\\0.5\end{bmatrix}\ \text{m}.
+\end{equation}
+这是说：标签中心在相机前方 $0.5$ 米、向右 $0.02$ 米、向上 $0.01$ 米（相机系 $y$ 向下，所以 $y=-0.01$ 表示“偏上”）。
+
+现在取标签上的一个角点 $\mathbf{p}=(0.025,0.025,0)^\top$（右上方那个角点，记作 $A$），按列读法：
+\begin{equation}
+  R\mathbf{p}=0.025\,\mathbf{c}_1+0.025\,\mathbf{c}_2
+  =0.025\begin{bmatrix}1\\0\\0\end{bmatrix}
+  +0.025\begin{bmatrix}0\\-0.9396926\\0.3420201\end{bmatrix}
+  =\begin{bmatrix}0.025\\-0.0234923\\0.0085505\end{bmatrix}.
+\end{equation}
+再加上平移：
+\begin{equation}
+  \mathbf{q}_A=R\mathbf{p}_A+\mathbf{t}
+  =\begin{bmatrix}0.025\\-0.0234923\\0.0085505\end{bmatrix}
+  +\begin{bmatrix}0.02\\-0.01\\0.5\end{bmatrix}
+  =\begin{bmatrix}0.045\\-0.0334923\\0.5085505\end{bmatrix}.
+\end{equation}
+
+\textbf{这个例子在说什么？} 角点在标签系里是“右上角”，搬到相机系之后：$X_c=0.045$ 说明它在相机右侧 $4.5$ 厘米；$Y_c=-0.0335$ 是负的，说明它在图像中心上方 $3.35$ 厘米（相机系 $y$ 向下，负值就是上）；$Z_c=0.5086$ 大于 $0.5$，说明它比标签中心还远 $0.86$ 厘米——因为标签上边缘向后倾了，上边缘本来就该更远。三个数合起来，你就知道这个角点在相机眼里的确切位置了。
+\end{remark}
+
+最后记住反方向怎么走。由式~\eqref{p2:eq-rigid} 解出
+\begin{equation}\label{p2:eq-rigid-inv}
+  \mathbf{p}=R^\top(\mathbf{q}-\mathbf{t}),
+\end{equation}
+这里直接用了 $R^{-1}=R^\top$（第一部分性质四）。也就是说，把标签系坐标搬到相机系要“先旋转再平移”，反过来只要“先减平移再转置乘”，完全不需要求逆矩阵。
+
+\subsection{针孔成像：相似三角形与那个要命的除法}\label{p2:pinhole}
+
+现在把相机系里的点 $\mathbf{q}=(X_c,Y_c,Z_c)^\top$ 变成像平面上的位置。模型是最简单的\textbf{针孔模型}：一个不透光的盒子，前面开一个足够小的孔（光心），光线穿过小孔后在后面的成像平面上留下痕迹。光线走直线，所以成像完全由“方向”决定。
+
+为了方便，我们把成像平面“虚拟地”挪到光心前方 $z=f$ 处（$f$ 是焦距），并且让这个虚拟平面与相机系的 $x$、$y$ 轴平行。真实相机的成像平面在光心后方，图像是上下左右颠倒的；但数学上，把像平面挪到前方相当于把图像再翻一次，最终公式只差符号。我们统一采用“前向虚拟像平面 + 图像坐标 $y$ 向下”的约定，这样式子里不带负号，与 OpenCV 一致。有些教材写作 $u=-fX/Z$，那是把像平面放在光心后方的约定；两种写法描述的是同一个物理事实，只是符号约定不同，不要混用。
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, scale=0.95]
+\draw[->] (-0.3,0) -- (8.7,0) node[right,font=\small] {光轴 $z_c$};
+\fill (0,0) circle (1.6pt) node[below left,font=\small] {光心 $O$};
+\draw[thick] (1.5,-1.9) -- (1.5,2.4);
+\node[above right,font=\small] at (1.5,2.4) {像平面 $z_c=f$};
+\coordinate (P) at (6.5,1.7);
+\coordinate (p) at (1.5,{1.5*1.7/6.5});
+\fill (P) circle (1.6pt) node[right,font=\small] {$P=(Y_c,Z_c)$};
+\fill (p) circle (1.3pt) node[right,font=\small] {$p=(y_i,f)$};
+\draw (0,0) -- (P);
+\draw[dashed] (P) -- (6.5,0) -- (0,0);
+\draw[dashed] (p) -- (1.5,0);
+\draw[<->] (0,-0.55) -- (1.5,-0.55) node[midway,below,font=\scriptsize] {$f$};
+\draw[<->] (0,-1.05) -- (6.5,-1.05) node[midway,below,font=\scriptsize] {$Z_c$（深度）};
+\draw[<->] (6.5,0) -- (6.5,1.7) node[midway,right,font=\scriptsize] {$Y_c$};
+\draw[<->] (1.5,0) -- (p) node[midway,right,font=\tiny] {$y_i$};
+\end{tikzpicture}
+\captionof{figure}{针孔模型的侧视图（$y$-$z$ 截面）。相似三角形给出 $\dfrac{f}{Z_c}=\dfrac{y_i}{Y_c}$，即 $y_i=fY_c/Z_c$；再加上主点偏移，就是式~\eqref{p2:eq-uv-u}。}
+\end{center}
+
+现在推公式。先只看 $x$-$z$ 平面这一个截面（把 $y$ 暂时忘掉）。光心 $O$ 在原点，点 $P$ 的坐标是 $(X_c,Z_c)$，像点在像平面上的横坐标是 $u_i$（以光轴与像平面的交点为原点，向右为正）。三角形 $O$、$P$ 在光轴上的投影点 $(0,Z_c)$、以及像点 $(u_i,f)$ 构成一个小三角形和它外面的大三角形，两者相似：
+\begin{equation}
+  \frac{u_i}{f} = \frac{X_c}{Z_c}.
+\end{equation}
+为什么是这两个比值？因为大三角形的“竖直边”是 $X_c$、“水平边”是 $Z_c$，小三角形对应的两条边是 $u_i$ 和 $f$；相似三角形对应边成比例，所以 $u_i/f=X_c/Z_c$。两边乘 $f$：
+\begin{equation}\label{p2:eq-pinhole-u}
+  u_i = f\,\frac{X_c}{Z_c}.
+\end{equation}
+同理，在 $y$-$z$ 截面里（图像 $v$ 轴向下、相机 $y$ 轴也向下，方向一致，所以没有负号）：
+\begin{equation}\label{p2:eq-pinhole-v}
+  v_i = f\,\frac{Y_c}{Z_c}.
+\end{equation}
+
+\textbf{这两个式子在说什么？} 针孔相机做的事只有一件：\emph{把三维点的方向记下来，把距离扔掉}。$X_c/Z_c$ 是“横向偏移与深度之比”，也就是从光心看过去的角度（的切线）；乘上焦距，就变成像平面上的物理位移。除以 $Z_c$ 这个操作就是\textbf{透视}（perspective）的全部来源：$Z_c$ 在分母上，所以距离翻倍，像的尺寸减半。
+
+\begin{remark}[针孔公式的数值检验]
+取焦距 $f=800$ 像素（下一节会解释“像素”为单位的焦距是什么意思，这里先当它是个长度）。相机系里有一个点 $\mathbf{q}=(0.05,0.025,0.5)^\top$，即离相机 $0.5$ 米、右侧 $5$ 厘米、下方 $2.5$ 厘米。按式~\eqref{p2:eq-pinhole-u}、\eqref{p2:eq-pinhole-v}：
+\begin{equation}
+  u_i=800\times\frac{0.05}{0.5}=80,
+  \qquad
+  v_i=800\times\frac{0.025}{0.5}=40.
+\end{equation}
+也就是说，它落在光轴右侧 $80$ 像素、下方 $40$ 像素的位置（以主点为原点）。
+
+再看“距离翻倍、尺寸减半”：标签边长 $5$ 厘米，若它正对相机、离相机 $0.25$ 米，则一边的两端横坐标差是
+\begin{equation}
+  \Delta u = f\cdot\frac{0.05}{0.25}=160\ \text{像素};
+\end{equation}
+若离相机 $0.5$ 米（距离翻倍），同样的边只占
+\begin{equation}
+  \Delta u = f\cdot\frac{0.05}{0.5}=80\ \text{像素}.
+\end{equation}
+这正是我们拍照时“近大远小”的数学表达。
+\end{remark}
+
+透视还有两个你们一定见过的后果：一是\textbf{近大远小}（上面刚算过）；二是\textbf{平行线看起来会相交}。比如一条笔直的铁轨，在照片里两条铁轨会向远处收拢于一点，这个点叫\textbf{灭点}。这两件事都是“除以 $Z$”的产物：远处的 $Z$ 大，横向偏移就被压得小，于是远处的东西挤在一起。
+
+更重要的是：式~\eqref{p2:eq-pinhole-u} 和式~\eqref{p2:eq-pinhole-v} 把 $Z_c$ 放到了分母，这意味着\textbf{给定像素 $(u_i,v_i)$ 反推 $\mathbf{q}$ 时，$Z_c$ 是任意的}——这正是第一部分第~\ref{p1:rank} 节说过的“一个像素对应一条射线，深度不可观测”。现在这句话有了具体的公式形态，下一节会把它写成矩阵。
+
+\subsection{从毫米到像素：内参矩阵}\label{p2:K}
+
+式~\eqref{p2:eq-pinhole-u} 里的 $u_i$ 是什么单位？是“像平面上的长度”，比如毫米。但我们读到的像素坐标是“第几格”。这中间要换算一次，而换算用的就是相机内部的参数，所以叫\textbf{内参}（intrinsics）。
+
+设传感器上每个像素的物理宽度是 $s_x$（毫米/像素），那么像平面上的毫米数除以像素宽度，就得到像素数。但注意，平时说“焦距 $f$ 毫米”和“像素焦距 $f_x$”是两个东西：
+\begin{equation}\label{p2:eq-fx}
+  f_x = \frac{f_{\text{mm}}}{s_x},
+  \qquad
+  f_y = \frac{f_{\text{mm}}}{s_y},
+\end{equation}
+其中 $f_{\text{mm}}$ 是镜头的物理焦距（毫米），$s_x,s_y$ 是单个像素的物理宽度、高度（毫米/像素）。于是 $f_x$ 的单位是像素，它表示“用像素度量出来的焦距”。
+
+另外，光轴打到传感器上的那一点通常不在像素阵列的左上角，我们把它记作 $(c_x,c_y)$，叫\textbf{主点}（principal point）。以图像左上角为原点、$u$ 向右、$v$ 向下，则一个像平面上的物理位置（相对主点，单位像素）$(f_x X_c/Z_c,\ f_y Y_c/Z_c)$ 加上主点偏移，就是像素坐标：
+\begin{align}
+  u &= f_x\,\frac{X_c}{Z_c}+c_x, \label{p2:eq-uv-u}\\
+  v &= f_y\,\frac{Y_c}{Z_c}+c_y. \label{p2:eq-uv-v}
+\end{align}
+
+\textbf{这两个式子在说什么？} 像素坐标 = “按焦距缩放的方向” + “主点偏移”。$f_x,f_y$ 决定放大率（焦距越大，同样的物体在图像上越大，视野越窄），$c_x,c_y$ 决定光轴打在图像的哪个位置。四个数 $(f_x,f_y,c_x,c_y)$ 就是相机最重要的四个内部参数。
+
+把它们写成矩阵。先用第一部分的齐次思路，把 $(X_c,Y_c,Z_c)$ 变成“像平面坐标再除以 $Z_c$”的形式：
+\begin{equation}\label{p2:eq-K}
+  \begin{bmatrix}u\\v\\1\end{bmatrix}
+  \;\sim\;
+  \underbrace{\begin{bmatrix}
+    f_x & 0 & c_x\\
+    0 & f_y & c_y\\
+    0 & 0 & 1
+  \end{bmatrix}}_{K}
+  \begin{bmatrix}X_c\\Y_c\\Z_c\end{bmatrix}.
+\end{equation}
+验证一下这个矩阵乘法确实给出式~\eqref{p2:eq-uv-u} 和式~\eqref{p2:eq-uv-v}：左边乘开是
+\begin{equation}
+  \begin{bmatrix}f_xX_c+0\cdot Y_c+c_xZ_c\\0\cdot X_c+f_yY_c+c_yZ_c\\0+0+Z_c\end{bmatrix}
+  =\begin{bmatrix}f_xX_c+c_xZ_c\\f_yY_c+c_yZ_c\\Z_c\end{bmatrix},
+\end{equation}
+再按齐次坐标的规矩除以第三个分量 $Z_c$，前两个分量就是
+\begin{equation}
+  \frac{f_xX_c+c_xZ_c}{Z_c}=f_x\frac{X_c}{Z_c}+c_x,
+  \qquad
+  \frac{f_yY_c+c_yZ_c}{Z_c}=f_y\frac{Y_c}{Z_c}+c_y,
+\end{equation}
+和式~\eqref{p2:eq-uv-u}、\eqref{p2:eq-uv-v} 完全一致。\textbf{这个式子在说什么？} 矩阵 $K$ 把“相机系中一个点的三维坐标”变成“齐次像素坐标”；它自己只干两件事：按焦距缩放、再平移主点。最后那个除法不是 $K$ 干的，而是齐次坐标转普通坐标的规矩——所以整个投影是“矩阵乘法 + 一次除法”，除法来自透视，这也是它非线性的原因。
+
+几个物理意义值得强调：
+
+\begin{itemize}
+  \item $f_x$ 是“以像素为单位的焦距”，等于“物理焦距除以像素宽度”。它是相机的放大率：$f_x$ 越大，视野越窄、同样的物体成像越大。
+  \item $f_y$ 同理，但沿竖直方向。\textbf{为什么 $f_x\neq f_y$ 是可能的？} 因为像素未必是正方形：如果横向像素间距 $s_x$ 和纵向 $s_y$ 不同（某些传感器确实如此），或者图像在采集/传输时被横向或纵向各缩放过一次，那么两个方向的“像素焦距”就不同。现代相机的像素大多是正方形，$f_x\approx f_y$，但标定时仍然分别求，因为差异是“真实存在的自由度”，不能随便假设相等。
+  \item $c_x,c_y$ 是主点坐标，理想情况下在图像正中间，即 $640/2=320$、$480/2=240$。实际装配时镜头和传感器不会那么完美对齐，主点可能偏离中心几个像素，所以也要标定。
+  \item 严格来说 $K$ 的右上角还可能有一个\textbf{倾斜因子}（skew），描述像素网格不是正交的情况；现代相机几乎为零，本讲义直接取零。
+\end{itemize}
+
+\begin{remark}[内参的数值与视野角]
+取统一设定：$f_x=f_y=800$ 像素，$(c_x,c_y)=(320,240)$，所以
+\begin{equation}
+  K=\begin{bmatrix}800&0&320\\0&800&240\\0&0&1\end{bmatrix}.
+\end{equation}
+如果传感器像素间距 $s=6\ \mu\text{m}=0.006$ 毫米，那么物理焦距是
+\begin{equation}
+  f_{\text{mm}}=f_x\cdot s_x=800\times0.006=4.8\ \text{毫米},
+\end{equation}
+是手机镜头常见的量级。视野角（field of view）是“传感器能拍到的角度范围”，由焦距和传感器尺寸决定。横向半宽是 $320$ 像素，于是水平视野角是
+\begin{equation}
+  \theta_h=2\arctan\frac{320}{800}=2\times21.8014^\circ=43.60^\circ,
+\end{equation}
+竖直方向
+\begin{equation}
+  \theta_v=2\arctan\frac{240}{800}=2\times16.6992^\circ=33.40^\circ.
+\end{equation}
+\textbf{这个例子的含义：} $800$ 像素的焦距配 $640\times480$ 的图，视角大约 $44^\circ\times33^\circ$，是一个很“标准”的镜头。若把 $f$ 换成 $400$ 像素，视野会扩大一倍左右（更广角），但同样的物体在图像上只有原来一半大——这正是“焦距决定放大率”的具体体现。
+\end{remark}
+
+最后补充一个马上要用到的事实：$K$ 是上三角矩阵，对角元都非零，所以可逆，它的逆是
+\begin{equation}\label{p2:eq-Kinv}
+  K^{-1}=\begin{bmatrix}
+    \dfrac{1}{f_x} & 0 & -\dfrac{c_x}{f_x}\\[8pt]
+    0 & \dfrac{1}{f_y} & -\dfrac{c_y}{f_y}\\[8pt]
+    0 & 0 & 1
+  \end{bmatrix}.
+\end{equation}
+可以直接验证 $KK^{-1}=I$：第一行乘第一列是 $f_x\cdot(1/f_x)=1$，第一行乘第三列是 $f_x\cdot(-c_x/f_x)+c_x\cdot1=0$，等等。$K^{-1}$ 的用途是\textbf{反投影}：给定像素，先算出归一化坐标（下一节）。
+
+\subsection{完整投影公式}\label{p2:fullproj}
+
+现在把第~\ref{p2:rigid} 节的刚体变换和第~\ref{p2:K} 节的内参接起来：
+\begin{equation}\label{p2:eq-full}
+  \underbrace{\begin{bmatrix}u\\v\\1\end{bmatrix}
+  \;\sim\;
+  K}_{\text{像素化}}
+  \underbrace{\begin{bmatrix}R&\mathbf{t}\end{bmatrix}}_{\text{世界}\to\text{相机}}
+  \begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}.
+\end{equation}
+先把 $4\times4$ 刚体矩阵写成齐次形式：
+\begin{equation}
+  \begin{bmatrix}X_c\\Y_c\\Z_c\\1\end{bmatrix}
+  =\begin{bmatrix}
+    r_{11}&r_{12}&r_{13}&t_1\\
+    r_{21}&r_{22}&r_{23}&t_2\\
+    r_{31}&r_{32}&r_{33}&t_3\\
+    0&0&0&1
+  \end{bmatrix}
+  \begin{bmatrix}X\\Y\\Z\\1\end{bmatrix},
+\end{equation}
+再左乘 $3\times4$ 的 $K[R\,|\,\mathbf{t}]$（可以理解为 $[K,\mathbf{0}]$ 乘上去，最后一行被丢弃）：
+{\small\setlength{\arraycolsep}{3pt}
+\begin{equation}\label{p2:eq-P}
+  \mathbf{x}=K[R\,|\,\mathbf{t}]
+  \begin{bmatrix}\mathbf{p}\\1\end{bmatrix}
+  =\underbrace{\begin{bmatrix}
+    f_x r_{11}+c_x r_{31} & f_x r_{12}+c_x r_{32} & f_x r_{13}+c_x r_{33} & f_x t_1+c_x t_3\\
+    f_y r_{21}+c_y r_{31} & f_y r_{22}+c_y r_{32} & f_y r_{23}+c_y r_{33} & f_y t_2+c_y t_3\\
+    r_{31} & r_{32} & r_{33} & t_3
+  \end{bmatrix}}_{P\ \text{（$3\times4$）}}
+  \begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}.
+\end{equation}
+}
+
+这个矩阵乘出来是三行，每行各有含义，我们逐行读一遍（用第一部分的行读法）：
+
+\begin{itemize}
+  \item \textbf{第三行}：$r_{31}X+r_{32}Y+r_{33}Z+t_3$，它算出来的正是\textbf{相机系深度} $Z_c$。为什么？因为 $r_{31},r_{32},r_{33}$ 是 $R$ 的第三行，而 $Z_c$ 的定义就是 $R$ 第三行点乘 $\mathbf{p}$ 再加上 $t_3$。
+  \item \textbf{第一行}：$f_x$ 乘“相机系 $X_c$”再加上 $c_x$ 乘“相机系深度 $Z_c$”，即 $f_xX_c+c_xZ_c$。
+  \item \textbf{第二行}：$f_yY_c+c_yZ_c$。
+\end{itemize}
+最后把第一、二行分别除以第三行，就得到 $u=f_xX_c/Z_c+c_x$、$v=f_yY_c/Z_c+c_y$。\textbf{所以式~\eqref{p2:eq-P} 在说什么？} 它就是“先乘 $P$ 得到三个数，再把前两个除以第三个”。$P$ 是一个 $3\times4$ 矩阵，正好符合第一部分式~\eqref{p1:eq-34} 的结论：$3\times4$ 不可逆，深度被丢掉了。
+
+\begin{remark}[完整投影的数值例子]
+代入第~\ref{p2:rigid} 节的位姿数值（式~\eqref{p2:eq-Rexample} 与 $\mathbf{t}=(0.02,-0.01,0.5)^\top$），算出 $P=K[R|\mathbf{t}]$：
+\begin{equation}\label{p2:eq-Pexample}
+  P=\begin{bmatrix}
+    800 & 109.4464 & -300.7016 & 176\\
+    0 & -669.6693 & -499.1423 & 112\\
+    0 & 0.3420201 & -0.9396926 & 0.5
+  \end{bmatrix}.
+\end{equation}
+拿角点 $A$ 的标签坐标 $\mathbf{p}_A=(0.025,0.025,0,1)^\top$ 代进去，一行一行算：
+\begin{align}
+  \text{第一行：}\quad & 800\times0.025+109.4464\times0.025-300.7016\times0+176\times1 \nonumber\\
+  &=20+2.73616+0+176=198.73616,\\
+  \text{第二行：}\quad & 0\times0.025-669.6693\times0.025-499.1423\times0+112\times1 \nonumber\\
+  &=0-16.74173+0+112=95.25827,\\
+  \text{第三行：}\quad & 0\times0.025+0.3420201\times0.025-0.9396926\times0+0.5\times1 \nonumber\\
+  &=0+0.0085505+0+0.5=0.5085505.
+\end{align}
+把前两个除以第三个：
+\begin{equation}
+  u=\frac{198.73616}{0.5085505}=390.7894,
+  \qquad
+  v=\frac{95.25827}{0.5085505}=187.3133.
+\end{equation}
+也就是角点 $A$ 落在像素 $(390.79,187.31)$ 附近。这个结果会出现在第~\ref{p2:numeric} 节的表里，四个角点都要用同样的办法算。
+\end{remark}
+
+\textbf{这个式子在说什么？} 整套投影就是三步：\emph{搬}（$R,\mathbf{t}$ 把世界坐标搬到相机系）、\emph{除}（除以深度 $Z_c$，产生透视）、\emph{换}（$K$ 把方向换算成像素）。三步里只有“除”是非线性的，而且它是一个变量在分母上的非线性——后面第三、四部分所有的麻烦（方程非线性、一阶近似、病态、歧义）都从这里来。
+
+顺便说一句，式~\eqref{p2:eq-P} 里的 $P$ 只和“相机内参 + 相机位姿”有关，与具体是哪个三维点无关；所以算一次 $P$，就可以把它作用到所有点上。这也是为什么相机标定和位姿估计可以分开做：内参是一台相机的固有属性，位姿是拍这一张照片时的状态。
+
+\subsection{反过来：一个像素对应一条射线}\label{p2:backproj}
+
+前面一直在做正向投影：三维点 $\to$ 像素。现在反过来问：\emph{已知一个像素 $(u,v)$，能反推出三维点的位置吗？}
+
+答案是“只能推出一条射线”。推导就是把式~\eqref{p2:eq-uv-u}、\eqref{p2:eq-uv-v} 反解。由
+\begin{equation}
+  u=f_x\frac{X_c}{Z_c}+c_x
+\end{equation}
+移项：
+\begin{equation}
+  X_c/Z_c=\frac{u-c_x}{f_x},
+\end{equation}
+同理
+\begin{equation}
+  Y_c/Z_c=\frac{v-c_y}{f_y}.
+\end{equation}
+用齐次坐标写成一个式子更漂亮：把像素写成 $(u,v,1)^\top$，用式~\eqref{p2:eq-Kinv} 的 $K^{-1}$：
+\begin{equation}\label{p2:eq-Kinvapply}
+  K^{-1}\begin{bmatrix}u\\v\\1\end{bmatrix}
+  =\begin{bmatrix}
+    \dfrac{1}{f_x} & 0 & -\dfrac{c_x}{f_x}\\[8pt]
+    0 & \dfrac{1}{f_y} & -\dfrac{c_y}{f_y}\\[8pt]
+    0 & 0 & 1
+  \end{bmatrix}
+  \begin{bmatrix}u\\v\\1\end{bmatrix}
+  =\begin{bmatrix}
+    \dfrac{u-c_x}{f_x}\\[8pt]
+    \dfrac{v-c_y}{f_y}\\[8pt]
+    1
+  \end{bmatrix}.
+\end{equation}
+所以相机系里的一条射线可以写成
+\begin{equation}\label{p2:eq-ray}
+  \mathbf{q}(\lambda)=\lambda\,\mathbf{d},
+  \qquad
+  \mathbf{d}=\begin{bmatrix}
+    \dfrac{u-c_x}{f_x}\\[8pt]
+    \dfrac{v-c_y}{f_y}\\[8pt]
+    1
+  \end{bmatrix},
+  \qquad \lambda>0 ,
+\end{equation}
+$\lambda$ 就是沿射线的深度参数（它恰好等于 $Z_c$，因为方向向量的第三分量是 $1$）。
+
+\textbf{这个式子在说什么？} 反投影就是“把像素换成方向”。$K^{-1}$ 把像素坐标变回归一化像平面坐标（也就是相机的“视线方向”），然后乘 $K$ 的逆矩阵这件事其实只是“减主点、除焦距”两步。至于点在这条射线上的哪个位置，需要一个额外的信息才能定下来。
+
+\begin{remark}[反投影的数值例子]
+取统一设定 $f_x=f_y=800$，$(c_x,c_y)=(320,240)$。像素 $(u,v)=(400,300)$ 对应
+\begin{equation}
+  \mathbf{d}=\begin{bmatrix}
+    (400-320)/800\\
+    (300-240)/800\\
+    1
+  \end{bmatrix}
+  =\begin{bmatrix}0.1\\0.075\\1\end{bmatrix}.
+\end{equation}
+取 $\lambda=0.5$ 得相机系点 $(0.05,0.0375,0.5)$，取 $\lambda=1$ 得 $(0.1,0.075,1)$。这两个点都可以正向投影回同一个像素，验证一下第一个：
+\begin{align}
+  u &= 800\times\frac{0.05}{0.5}+320=80+320=400,\\
+  v &= 800\times\frac{0.0375}{0.5}+240=60+240=300 .
+\end{align}
+确实是 $(400,300)$。这就是第一部分“一个像素两条方程、三个未知数、解是一条射线”的具体版本。
+
+再验证一个角点，把前后两节串起来。角点 $A$ 的像素是 $(390.7894,187.3133)$，它的反投影方向是
+\begin{equation}
+  \mathbf{d}_A=\begin{bmatrix}
+    (390.7894-320)/800\\
+    (187.3133-240)/800\\
+    1
+  \end{bmatrix}
+  =\begin{bmatrix}0.0884868\\-0.0658584\\1\end{bmatrix}.
+\end{equation}
+而第~\ref{p2:rigid} 节算出角点 $A$ 的相机坐标是 $\mathbf{q}_A=(0.045,-0.0334923,0.5085505)^\top$。它应该是 $\lambda\mathbf{d}_A$ 的形式，取 $\lambda=Z_c=0.5085505$：
+\begin{equation}
+  0.5085505\times\begin{bmatrix}0.0884868\\-0.0658584\\1\end{bmatrix}
+  =\begin{bmatrix}0.045\\-0.0334923\\0.5085505\end{bmatrix}=\mathbf{q}_A,
+\end{equation}
+分毫不差。\textbf{这个验证说明：} 正向投影和反投影是同一组公式的两个方向，中间只差一个深度；而深度恰好是正向投影时被除掉的、反投影时无法恢复的那个量。
+\end{remark}
+
+\textbf{深度怎么才能知道？} 两个思路：一是多一台相机（双目，两条射线相交即得深度，本讲义不涉及）；二是利用\textbf{已知几何约束}。我们的标签是“平面、且尺寸已知”的，角点必须落在同一个已知平面上——这条约束就足以补上那丢失的一维信息。这正是下一小节的主题。
+
+\subsection{平面标签：四个角点与单应矩阵}\label{p2:tag}
+
+现在把镜头对准本项目的主角：一个平面的方形标签。定义标签坐标系：原点在标签中心，$x$ 轴沿水平边向右，$y$ 轴沿竖直边向上，$z$ 轴垂直标签表面朝外（朝向相机）。标签半边长 $L=0.025$ 米，所以四个角点的标签坐标是
+\begin{equation}\label{p2:eq-corners}
+  A=(L,L,0),\quad B=(L,-L,0),\quad C=(-L,-L,0),\quad D=(-L,L,0),
+\end{equation}
+也就是一个边长为 $L-(-L)=0.05$ 米的正方形。这四个点按 $A\to B\to C\to D$ 的顺序，在图像里是“右上 $\to$ 右下 $\to$ 左下 $\to$ 左上”的顺时针顺序。
+
+\textbf{“尺寸已知”意味着什么？} 这一句话是整个项目的关键前提。它的意思是：我们不仅知道“图像上这个四边形看起来多大”，而且知道“它在现实中是 $5$ 厘米 $\times$ $5$ 厘米”。前者是一个随距离变化的观测量，后者是一个固定的物理事实。有了这个物理尺度，图像上的像素才能被翻译回“米”，否则一切尺寸都只能确定到一个未知的整体比例——这叫尺度歧义，单目视觉里非常常见。我们的标签尺寸已知，所以尺度歧义不存在；但第三部分会看到，\emph{另一种}歧义（位姿歧义）依然存在，而且和噪声有关。
+
+\begin{center}
+\begin{tikzpicture}[>=Stealth, scale=1.5]
+\draw[thick] (0,0) rectangle (2,2);
+\node[font=\small] at (1.85,1.85) {$A$};
+\node[font=\small] at (1.85,0.15) {$B$};
+\node[font=\small] at (0.15,0.15) {$C$};
+\node[font=\small] at (0.15,1.85) {$D$};
+\draw[->] (1,1) -- (2.45,1) node[right,font=\small] {$x_T$};
+\draw[->] (1,1) -- (1,2.55) node[above,font=\small] {$y_T$};
+\draw[->] (1,1) -- (0.25,0.25) node[below left,font=\scriptsize] {$z_T$（朝相机）};
+\node[font=\small] at (1,-0.5) {边长 $2L=0.05$ m（即 $5$ cm $\times$ $5$ cm）};
+\node[font=\small,align=center] at (-1.15,1) {标签中心\\ $=$ 原点};
+\end{tikzpicture}
+\captionof{figure}{标签坐标系：原点在标签中心，标签平面就是 $z_T=0$ 平面；四个角点按 $A,B,C,D$ 顺序排列，坐标为 $(\pm L,\pm L,0)$。}
+\end{center}
+
+现在看投影：把 $\mathbf{p}=(X,Y,0)^\top$ 代入式~\eqref{p2:eq-P}。因为第三分量 $Z=0$，$P$ 的第三列被乘上 $0$ 消掉了，只剩前两列和第四列：
+\begin{equation}\label{p2:eq-H}
+  \begin{bmatrix}u\\v\\1\end{bmatrix}
+  \sim
+  P\begin{bmatrix}X\\Y\\0\\1\end{bmatrix}
+  =
+  K\Big(X\,\mathbf{c}_1+Y\,\mathbf{c}_2+\mathbf{t}\Big)
+  =
+  \underbrace{K\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}}_{H}
+  \begin{bmatrix}X\\Y\\1\end{bmatrix},
+\end{equation}
+其中 $\mathbf{c}_1,\mathbf{c}_2$ 是 $R$ 的前两列。这里的关键一步是把 $X\mathbf{c}_1+Y\mathbf{c}_2+\mathbf{t}$ 写成矩阵乘法：它的三个分量分别是
+\begin{equation}
+  \begin{bmatrix}
+    X c_{11}+Y c_{12}+t_1\\
+    X c_{21}+Y c_{22}+t_2\\
+    X c_{31}+Y c_{32}+t_3
+  \end{bmatrix}
+  =
+  \begin{bmatrix}c_{11}&c_{12}&t_1\\c_{21}&c_{22}&t_2\\c_{31}&c_{32}&t_3\end{bmatrix}
+  \begin{bmatrix}X\\Y\\1\end{bmatrix},
+\end{equation}
+所以
+\begin{equation}\label{p2:eq-Hdef}
+  H=K\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}
+  =\begin{bmatrix}
+    f_xc_{11}+c_xc_{31} & f_xc_{12}+c_xc_{32} & f_xt_1+c_xt_3\\
+    f_yc_{21}+c_yc_{31} & f_yc_{22}+c_yc_{32} & f_yt_2+c_yt_3\\
+    c_{31} & c_{32} & t_3
+  \end{bmatrix}.
+\end{equation}
+
+\textbf{这个式子在说什么？} 当点被限制在一张平面上时，三维到二维的投影就“降级”成一个 $3\times3$ 矩阵：标签平面上的坐标 $(X,Y)$ 经过一个矩阵乘法直接变成像素 $(u,v)$，中间不需要再单独管深度。原因很朴素：平面上 $Z\equiv0$，所以 $P$ 的第三列永远乘 $0$；剩下的部分恰好可以写成一个 $3\times3$ 矩阵。这个 $3\times3$ 矩阵 $H$ 叫\textbf{单应矩阵}（homography），它描述“一张平面到另一张平面”的映射。
+
+数一下未知数：$H$ 有 $9$ 个数，但因为 $\sim$（齐次坐标差一个非零倍数）意味着只有比值有意义，所以实际上只有 $9-1=8$ 个自由度。一个角点提供 $2$ 个方程，四个角点正好提供 $4\times2=8$ 个方程——“8 个方程解 8 个未知数”，在一般位置下恰好可以解出 $H$，而且求解过程是\textbf{线性}的（因为式~\eqref{p2:eq-H} 对 $H$ 的元素是线性的）。这就是第三部分开头的第一个大步骤：\emph{先把四对“标签坐标 $\leftrightarrow$ 像素坐标”拟合成一个单应矩阵}。
+
+\begin{remark}[单应矩阵的数值例子与角点验证]
+代入第~\ref{p2:rigid} 节的位姿，按式~\eqref{p2:eq-Hdef} 算出
+\begin{equation}\label{p2:eq-Hexample}
+  H=K\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}
+  =\begin{bmatrix}
+    800 & 109.4464 & 176\\
+    0 & -669.6693 & 112\\
+    0 & 0.3420201 & 0.5
+  \end{bmatrix}.
+\end{equation}
+（注意 $H$ 是齐次矩阵，允许差一个非零倍数：这里的第三行第三列正好是 $t_z=0.5$；如果你习惯让 $H_{33}=1$，把整个矩阵除以 $0.5$ 就行，像素结果不变。）拿角点 $A=(0.025,0.025,0)$ 验证，用齐次坐标 $(0.025,0.025,1)^\top$ 乘 $H$：
+\begin{align}
+  \text{第一行：}\quad & 800\times0.025+109.4464\times0.025+176\times1 \nonumber\\
+  &\quad = 20+2.73616+176=198.73616,\\
+  \text{第二行：}\quad & 0\times0.025-669.6693\times0.025+112\times1 \nonumber\\
+  &\quad = 0-16.74173+112=95.25827,\\
+  \text{第三行：}\quad & 0\times0.025+0.3420201\times0.025+0.5\times1 \nonumber\\
+  &\quad = 0+0.0085505+0.5=0.5085505 .
+\end{align}
+把前两行分别除以第三行，得到 $198.73616/0.5085505=390.7894$ 与 $95.25827/0.5085505=187.3133$，和第~\ref{p2:fullproj} 节用 $P$ 算出来的像素一模一样。这说明 $H$ 不是另一个公式，它就是 $P$ 作用在“$Z=0$ 的平面”上的特例。
+\end{remark}
+
+\textbf{从 $H$ 怎么回到位姿？} 先给出结论和直觉，完整的推导放在后面处理。由 $H\sim K[\mathbf{c}_1\ \mathbf{c}_2\ \mathbf{t}]$，两边左乘 $K^{-1}$：
+\begin{equation}\label{p2:eq-H-decomp}
+  K^{-1}H\ \sim\ \begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}.
+\end{equation}
+这说明：$K^{-1}H$ 的前两列，应该分别是旋转矩阵的前两列（差一个未知的比例因子）；第三列给出平移方向（也差同一个比例因子）。于是我们可以：先从前两列的方向恢复 $\mathbf{c}_1,\mathbf{c}_2$，再用 $\mathbf{c}_3=\mathbf{c}_1\times\mathbf{c}_2$ 补出第三列（这就是叉积在这里的用处，第一部分埋的伏笔回收了），最后用 $\mathbf{t}$ 的列恢复平移。
+
+麻烦在于那个“未知比例因子”：因为 $H$ 本身是齐次的，它的整体尺度是任意的，所以前两列得到的两个向量，究竟是 $+\lambda\mathbf{c}_1$ 还是 $-\lambda\mathbf{c}_1$？两种符号都能凑出“合法”的旋转矩阵。但别担心：取负号得到的那个解，等价于把整个标签关于相机光心做点反射——所有点都跑到了相机背后，投影出来仍然一样（因为投影对正负缩放不敏感），但物理上不可能。所以\textbf{只要要求“点都在相机前方”，单应分解给出的物理解只有唯一一个}。
+
+那“两个解”的说法从哪来？它是\textbf{弱透视极限}下的现象：当标签很小或很远、透视几乎退化成正交投影时，图像会丢失“朝里倾还是朝外倾”的信息；在正交/弱透视近似下会恰好有两个候选，而真实透视下这两个解的差别会小到只有几个像素——噪声一大就可能“认错”。第四部分专门研究这件事。
+
+\subsection{标定与畸变：为什么本文可以不管它们}\label{p2:calib}
+
+前面所有推导都假设了两件事：$K$ 已知、镜头是理想针孔。现实中这两件事都要打点折扣，这一小节简单交代一下，说明为什么本讲义可以“假装”它们不存在。
+
+\subsubsection{标定在求什么}
+
+标定的任务就是求内参
+\begin{equation}
+  K=\begin{bmatrix}f_x&0&c_x\\0&f_y&c_y\\0&0&1\end{bmatrix}
+\end{equation}
+（严格说还有畸变参数，下一小段讲）。最常用的做法是张正友标定法：打印一张黑白棋盘格，从不同角度拍十几张照片。棋盘格每个角点的“格子坐标”是已知的（比如第 3 行第 5 列），像素坐标是检测出来的；每张照片的棋盘格都在一个平面上，所以每一张都可以用一个单应矩阵 $H_i$ 描述。由 $H_i=K[\mathbf{c}_{i1}\ \mathbf{c}_{i2}\ \mathbf{t}_i]$ 以及“$\mathbf{c}_1,\mathbf{c}_2$ 正交且等长”这两个约束，可以得到关于 $K$ 的方程；多张照片的方程联立，就能把 $K$ 解出来。
+
+\textbf{这个思路在说什么？} 标定和位姿估计其实用的是同一套工具：单应矩阵。只不过标定时“不知道 $K$、但知道图案”，位姿估计时“知道 $K$、但想知道相机在哪儿”。后一半的推导会给出完整答案，前一半你只要知道“$K$ 是可以事先标定出来的”就够了。
+
+\subsubsection{径向畸变：直线为什么会变弯}
+
+真实镜头由好几片玻璃组成，不可能完美满足“针孔”假设。最明显的偏差是\textbf{径向畸变}：离图像中心越远的点，位置被推得越偏。常用模型是（在归一化像平面坐标下）
+\begin{align}
+  x_d &= x\,(1+k_1r^2+k_2r^4+\cdots),\\
+  y_d &= y\,(1+k_1r^2+k_2r^4+\cdots),
+\end{align}
+其中 $r^2=x^2+y^2$，$(x,y)$ 是理想针孔模型算出的归一化坐标，$(x_d,y_d)$ 是实际成像位置，$k_1,k_2$ 是畸变系数。\textbf{这个式子在说什么？} 径向畸变就是“以图像中心为圆心，把点往外推（或往里拉）”，推的距离随半径增大而增大；它只会沿径向移动点，不会改变点的方向（角向）。真实镜头里还有切向畸变（由镜片不同轴引起），通常小得多，本讲义不展开。
+
+用统一设定估一下量级。假设畸变系数 $k_1=0.1$（这已经是相当大的畸变），归一化半径 $r=0.3$ 的点（换算成像素大约是 $800\times0.3=240$ 像素的半径）：
+\begin{equation}
+  r_d=r(1+k_1r^2)=0.3\times(1+0.1\times0.09)=0.3\times1.009=0.3027,
+\end{equation}
+偏移量 $0.0027$ 在归一化坐标里，换算成像素是 $0.0027\times800=2.16$ 像素。而在 $r=0.1$ 处：
+\begin{equation}
+  r_d-r=0.1\times0.1\times0.01=0.0001,
+\end{equation}
+只有 $0.0001\times800=0.08$ 像素，几乎看不出来。\textbf{这个例子在说什么？} 畸变是“边缘效应”：图像中心附近基本可忽略，越靠边越明显。所以如果你的标签总是出现在图像中央区域，忽略畸变的代价只有一两个像素；如果标签跑到边角，就必须先校正。
+
+\subsubsection{为什么本文直接忽略}
+
+本讲义后续内容全部假设“理想针孔、$K$ 已知、无畸变”。理由有三条：
+
+\begin{enumerate}
+  \item 我们要研究的是\textbf{几何上的位姿歧义}：在标签较小或较远（透视接近正交）时，平面标签的位姿会出现两个几乎一样好的解；噪声只是把“几乎一样好”变成“分不清”。注意，精确透视、无噪声时位姿其实是唯一的（第三部分定理 3.1），两解是弱透视极限的产物——这个细节第三部分会讲清楚。这个现象完全不依赖畸变，加上畸变只会让公式更乱，不改变结论。
+  \item 实践中，处理畸变的正确顺序是：\textbf{先标定、再对像素做去畸变}，把像素变成“理想针孔的像素”，然后才进入位姿估计。也就是说，畸变是预处理问题，不是位姿问题的核心。
+  \item 现代手机、工业相机的镜头在视场中央区域的畸变通常只有零点几到几个像素，和我们要分析的歧义现象（两个解在图像上只差几个像素）量级相当甚至更小，忽略它不会掩盖主要矛盾。
+\end{enumerate}
+
+当然，如果用的是鱼眼镜头或者广角镜头，畸变会大到破坏单应假设（直线严重弯曲），那时候必须先做去畸变。这一点在实际项目里要谨记。
+
+\subsection{数值例子：把本部分公式完整跑一遍}\label{p2:numeric}
+
+最后用一个完整的例子把本部分所有公式串起来。设定（和第~\ref{p2:rigid} 节完全一致）：
+
+\begin{itemize}
+  \item 内参：$f_x=f_y=800$ 像素，$(c_x,c_y)=(320,240)$；
+  \item 标签：半边长 $L=0.025$ 米（即 $5$ 厘米 $\times$ $5$ 厘米），四个角点如式~\eqref{p2:eq-corners}；
+  \item 位姿：$R$ 如式~\eqref{p2:eq-Rexample}，$\mathbf{t}=(0.02,-0.01,0.5)^\top$ 米。
+\end{itemize}
+
+把四个角点分别代入式~\eqref{p2:eq-P}（或等价地用式~\eqref{p2:eq-H}），得到表~\ref{p2:tab-corners}。这里“相机坐标”是用 $\mathbf{q}=R\mathbf{p}+\mathbf{t}$ 算出来的，“像素”是用 $u=f_xX_c/Z_c+c_x$、$v=f_yY_c/Z_c+c_y$ 算出来的。
+
+\begin{table}[htbp]
+  \centering
+  \caption{四个角点的投影结果（$f=800$ 像素，主点 $(320,240)$，$L=0.025$ 米）}\label{p2:tab-corners}
+  \small
+  \begin{tabular}{@{}lccc@{}}
+    \toprule
+    角点 & 标签坐标 $(X,Y,0)$ & 相机坐标 $(X_c,Y_c,Z_c)$ & 像素 $(u,v)$ \\
+    \midrule
+    $A$ & $(0.025,\ 0.025,\ 0)$   & $(0.0450,\ -0.0335,\ 0.5086)$ & $(390.79,\ 187.31)$ \\
+    $B$ & $(0.025,\ -0.025,\ 0)$  & $(0.0450,\ 0.0135,\ 0.4914)$  & $(393.25,\ 261.96)$ \\
+    $C$ & $(-0.025,\ -0.025,\ 0)$ & $(-0.0050,\ 0.0135,\ 0.4914)$ & $(311.86,\ 261.96)$ \\
+    $D$ & $(-0.025,\ 0.025,\ 0)$  & $(-0.0050,\ -0.0335,\ 0.5086)$& $(312.13,\ 187.31)$ \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+这张表里有几个细节值得停下来读一读：
+
+\begin{enumerate}
+  \item \textbf{像素是小数。} 角点当然可能落在两个像素之间，真正的检测算法（比如角点亚像素细化）给出的也是小数。分析噪声时，所谓“几个像素的误差”就是指这种小数量级。
+  \item \textbf{上边比下边窄。} 上边 $D\to A$ 的宽度是 $390.79-312.13=78.66$ 像素，下边 $B\to C$ 的宽度是 $393.25-311.86=81.39$ 像素。为什么？看上边的深度 $Z_c=0.5086$、下边的深度 $Z_c=0.4914$：上边更远，所以更窄。如果标签正对相机（上下边深度都是 $0.5$），两条边都应该是 $f\cdot0.05/0.5=80$ 像素。现在一边 $78.66$、一边 $81.39$，一个比 $80$ 略小、一个比 $80$ 略大——这是“透视”在图像上最直观的指纹。
+  \item \textbf{标签中心不在图像中心。} 标签中心 $\mathbf{t}=(0.02,-0.01,0.5)$ 投影像素是
+  \begin{align}
+    u &= 800\times\frac{0.02}{0.5}+320=32+320=352,\\
+    v &= 800\times\frac{-0.01}{0.5}+240=-16+240=224 .
+  \end{align}
+  所以标签中心在 $(352,224)$，比图像中心 $(320,240)$ 偏右 $32$ 像素、偏上 $16$ 像素——和 $\mathbf{t}$ 的偏移完全对应。
+  \item \textbf{相机到标签平面的垂直距离。} 由第一部分“$P$ 的零空间是相机中心”的结论，相机中心在标签系里的坐标是 $\mathbf{C}=-R^\top\mathbf{t}$。算出来是
+  \begin{equation}
+    \mathbf{C}=\begin{bmatrix}-0.02\\-0.1804\\0.4664\end{bmatrix},
+  \end{equation}
+  其中第三个分量（沿标签法向的坐标）就是相机到标签平面的垂直距离：$0.4664$ 米。而相机到标签中心的距离是 $\norm{\mathbf{t}}=\sqrt{0.02^2+0.01^2+0.5^2}=0.5005$ 米。两者差了约 $3.4$ 厘米，原因就是标签倾斜了 $20^\circ$，标签中心并不是离相机最近的那个点。
+\end{enumerate}
+
+\textbf{这组数字在整份讲义里的角色：} 它是我们“正向”算出来的标准答案。反过来做：假装只知道表~\ref{p2:tab-corners} 里那四组像素（以及标签的物理尺寸），去求 $R$ 和 $\mathbf{t}$，看能不能算回上面这个位姿；第四部分则给这些像素加上噪声，再看“算回来的位姿”会怎样偏离、会不会跳到另一个解。所以请把这几个数记住：$(390.79,187.31)$、$(393.25,261.96)$、$(311.86,261.96)$、$(312.13,187.31)$，它们是后面所有故事的起点。
+
+\subsection{本部分小结}\label{p2:summary}
+
+把本部分的链路压缩成一行：
+
+\begin{center}
+世界坐标 $\mathbf{p}$ $\xrightarrow{\;R,\mathbf{t}\;}$ 相机坐标 $\mathbf{q}$ $\xrightarrow{\;\div Z_c\;}$ 归一化坐标 $(x_n,y_n)$ $\xrightarrow{\;K\;}$ 像素 $(u,v)$ .
+\end{center}
+
+每一步的要点：
+
+\begin{itemize}
+  \item \textbf{四个坐标系}各司其职：世界系描述标签，相机系做投影，归一化像平面分离“方向”与“内参”，像素系表达测量。它们之间的换算分别由 $(R,\mathbf{t})$ 和 $K$ 完成。
+  \item \textbf{刚体变换}：$\mathbf{q}=R\mathbf{p}+\mathbf{t}$，$R$ 描述朝向、$\mathbf{t}$ 描述位置，共 $6$ 个自由度；反向只需 $R^\top$，不用求逆。
+  \item \textbf{针孔投影}：由相似三角形得 $u_i=fX_c/Z_c$、$v_i=fY_c/Z_c$。除以 $Z_c$ 就是透视的全部来源；深度在分母上，所以“近大远小”，也所以深度不可观测。
+  \item \textbf{内参矩阵}：$K$ 把归一化坐标变成像素，$f_x,f_y$ 是用像素度量的焦距，$c_x,c_y$ 是主点。$K$ 可逆，$K^{-1}$ 用于反投影。
+  \item \textbf{完整投影}：$\mathbf{x}\sim K[R\,|\,\mathbf{t}](\mathbf{p},1)^\top$；$P$ 是 $3\times4$，不可逆，丢掉的正是深度。
+  \item \textbf{反投影}：一个像素只给方向 $\mathbf{d}=((u-c_x)/f_x,(v-c_y)/f_y,1)^\top$，深度 $\lambda$ 要由额外约束确定。
+  \item \textbf{平面标签}：$Z\equiv0$ 使投影退化为 $3\times3$ 的单应 $H=K[\mathbf{c}_1\ \mathbf{c}_2\ \mathbf{t}]$；四个角点给 $8$ 个方程，正好解 $8$ 个自由的 $H$。从 $H$ 反解位姿时只剩下一个正负号的选择，用“点必须在相机前方”就能排除——这是第三部分的主题。
+  \item \textbf{标定与畸变}：$K$ 可以事先标定；畸变是边缘效应，本文假设理想针孔，实践中先校正再估计。
+\end{itemize}
+
+到这里，相机模型已经完整：刚体变换、透视除法、内参、单应、叉积这些工具都已就位。把模型用于定位，剩下的就是用四个角点的像素反推位姿——这件事的推导与结论构成后面的核心内容。

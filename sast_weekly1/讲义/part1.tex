@@ -1,0 +1,1111 @@
+% =========================================================================
+%  单目相机看平面标签：从线性代数到噪声下的位姿歧义
+%  第一部分：线性代数基础  （part1.tex）
+% =========================================================================
+
+\section{路线图：这一部分要准备哪些工具}\label{p1:sec}
+
+这一部分写给“线性代数比较一般”的同学。如果你对这门课的记忆只剩下“矩阵是一堆数字、矩阵乘法要一行乘一列”，那也没关系：这一部分的目的不是把整本线性代数重讲一遍，而是挑出后面真正要用的那几件工具，讲清楚它们在物理上到底在干什么。我们的原则只有一条：\textbf{先讲直觉，再写公式，每个公式后面立刻用一句人话解释它在说什么}。凡是“显然可得”“易证”的地方，我们都会老老实实把过程写出来。
+
+\subsection{这一部分为什么存在}\label{p1:why}
+
+整份讲义最终只想回答一个问题：
+
+\begin{center}
+\textbf{一张照片上看到四个角点，能不能算出这个标签在相机面前的精确位置和朝向？}
+\end{center}
+
+这个看起来像是计算机视觉的问题，拆开之后其实横跨三块完全不同的知识：
+
+\begin{itemize}
+  \item \textbf{线性代数}：负责把“几何”翻译成“数字”。点、方向、旋转、平移、投影，统统要写成向量和矩阵，否则计算机无从下手；
+  \item \textbf{相机模型}：负责说明三维世界是怎么变成二维像素的——核心是一个除法（透视），而除法是非线性的，这是后面一切麻烦的源头；
+  \item \textbf{误差与优化}：负责处理“像素坐标永远带噪声”这一现实。有噪声时，方程不再有精确解，只能求“最像的解”，而“最像”未必等于“正确”。
+\end{itemize}
+
+本部分只做第一件事，但我们会尽量在讲每一个工具时就告诉你：\emph{它会在后面的哪一步被用到}。你可以把这一部分想成装修前先认识工具箱：螺丝刀、扳手、卷尺，单独拿出来看都平平无奇，只有真的去装柜子时，你才会明白为什么需要一个能拧六角螺丝的扳手。
+
+先给出一个小地图。本部分会依次准备这些工具：向量与坐标（第~\ref{p1:vec} 节）、矩阵作为线性映射（第~\ref{p1:mat} 节）、内积与正交（第~\ref{p1:inner} 节）、叉积（第~\ref{p1:cross} 节）、旋转矩阵（第~\ref{p1:rot} 节）、旋转的参数化（第~\ref{p1:param} 节）、齐次坐标（第~\ref{p1:hom} 节）、秩与零空间（第~\ref{p1:rank} 节）、最小二乘（第~\ref{p1:ls} 节）、一阶近似与雅可比（第~\ref{p1:jac} 节）。最后第~\ref{p1:summary} 节用一张表把它们和后面两部分一一对应起来。
+
+最后统一一下记号，后面不再重复说明：
+
+\begin{itemize}
+  \item 本部分谈到空间中的点时，用小写粗体字母表示向量，例如 $\mathbf{p}$、$\mathbf{v}$；矩阵用大写字母，例如 $R$、$K$、$A$；标量用普通斜体字母。
+  \item 向量默认写成\textbf{列向量}，即 $\mathbf{p}=(X,Y,Z)^\top$，右上角的 $\top$ 表示转置（把一列横过来写，省版面）。
+  \item $\R^3$ 表示三维实向量空间，$\R^2$ 表示二维平面。$\SO{3}$ 表示三维旋转矩阵的集合，第~\ref{p1:rot} 节会解释这个名字的来历。
+  \item 相机坐标系采用 OpenCV 约定：$x$ 轴指向图像右方，$y$ 轴指向图像下方，$z$ 轴指向相机前方（也就是景物所在的方向）。这三个轴构成右手系，第~\ref{p1:cross} 节会用叉积帮你验证这一点。
+  \item 图像像素坐标记作 $(u,v)$，其中 $u$ 是列号（向右增大），$v$ 是行号（向下增大）。注意这和我们平时画函数图像的 $y$ 轴朝上恰好相反，原因很简单：图像在计算机里就是一个二维数组，$v$ 是行下标，行号往下数。
+\end{itemize}
+
+\subsection{向量与坐标：同一个箭头，换把尺子数字就变}\label{p1:vec}
+
+先问一个看起来幼稚的问题：\emph{向量是什么？}
+
+几何上，向量就是一个箭头：有方向、有长度。物理上，它可以是“从标签中心指向右上角的那段位移”，也可以是“相机往右平移了多远”。这些都是不依赖任何坐标系就存在的几何事实。可是计算机里存不了“箭头”，它只能存一串数。于是我们必须在空间里先架设一套“尺子”——也就是选一组基——然后把箭头在这组基上的“读数”存下来。这串读数就是\textbf{坐标}。
+
+\begin{definition}[基与坐标]\label{p1:def-basis}
+设 $\mathbf{b}_1,\mathbf{b}_2,\mathbf{b}_3\in\R^3$ 线性无关，并且空间中任意向量都能写成它们的线性组合，则称 $\{\mathbf{b}_1,\mathbf{b}_2,\mathbf{b}_3\}$ 是 $\R^3$ 的一组\textbf{基}。对任意向量 $\mathbf{v}$，把“唯一的”一组系数 $(c_1,c_2,c_3)$ 称作 $\mathbf{v}$ 在这组基下的\textbf{坐标}：
+\begin{equation}\label{p1:eq-basis}
+  \mathbf{v} = c_1\mathbf{b}_1 + c_2\mathbf{b}_2 + c_3\mathbf{b}_3 .
+\end{equation}
+\end{definition}
+
+请注意“同一个向量，在不同基下有不同坐标”这句话。它听起来像废话，但它其实是整份讲义里最容易让人犯晕的地方之一：后面的“世界坐标系”和“相机坐标系”，本质上就是同一个物理空间的\textbf{两组不同的尺子}，同一个标签角点在两套尺子下的坐标是两串完全不同的数字，而它们之间由一个旋转矩阵加一个平移向量联系起来。
+
+下面动手算一个具体例子。
+
+\begin{remark}[换基的数值例子]
+把平面上的标准基记作 $\mathbf{e}_1=(1,0)$、$\mathbf{e}_2=(0,1)$。在标准基下，向量 $\mathbf{v}=(2,1)$，也就是说 $\mathbf{v}=2\mathbf{e}_1+1\mathbf{e}_2$。现在换一组“斜着的尺子”：
+\begin{equation}
+  \mathbf{b}_1 = (1,1), \qquad \mathbf{b}_2 = (1,-1).
+\end{equation}
+问：同一个向量 $\mathbf{v}$ 在这组基下的坐标 $(c_1,c_2)$ 是多少？
+
+按定义要解方程
+\begin{equation}
+  c_1(1,1) + c_2(1,-1) = (2,1).
+\end{equation}
+把它写成两个分量方程（这就是“按分量比较”）：
+\begin{align}
+  c_1 + c_2 &= 2, \\
+  c_1 - c_2 &= 1.
+\end{align}
+两式相加得 $2c_1=3$，即 $c_1=1.5$；再代回第一式得 $c_2=0.5$。验证一下：
+\begin{equation}
+  1.5\times(1,1) + 0.5\times(1,-1) = (1.5+0.5,\;1.5-0.5)=(2,1),
+\end{equation}
+正好还原出原来的 $\mathbf{v}$，说明我们没有算错。
+
+于是同一个箭头 $\mathbf{v}$，在标准基下读数是 $(2,1)$，在新基下读数是 $(1.5,0.5)$。数字变了，但那个箭头本身一点没变——它的长度仍然是
+\begin{equation}
+  \norm{\mathbf{v}} = \sqrt{2^2+1^2} = \sqrt{5} \approx 2.236 .
+\end{equation}
+你还可以顺便验证一个有趣的性质：因为这组新基恰好是正交的（$\mathbf{b}_1\cdot\mathbf{b}_2 = 1\times1+1\times(-1)=0$，第~\ref{p1:inner} 节会正式定义），所以长度可以用坐标直接算：
+\begin{equation}
+  \norm{\mathbf{v}}^2 = c_1^2\norm{\mathbf{b}_1}^2 + c_2^2\norm{\mathbf{b}_2}^2
+  = 1.5^2\times 2 + 0.5^2\times 2 = 4.5+0.5=5 ,
+\end{equation}
+开方还是 $\sqrt{5}$。注意等号右边用的是每个基向量自己的长度平方来加权——只有基向量两两正交时才能这么偷懒，一般基下长度公式要复杂得多。这个小细节在旋转矩阵那里会以大得多的规模重现：旋转矩阵的列恰好构成一组标准正交基，于是“长度不变”这件事只要一句 $R^\top R=I$ 就能表达（第~\ref{p1:rot} 节）。
+\end{remark}
+
+\textbf{这个例子在说什么？} 向量是客观的，坐标是主观的。人在描述一个问题时总要选一套坐标，但选的坐标不能改变答案本身；后面我们会在世界系里描述标签、在相机系里做投影，最后再换算回来，靠的就是“换坐标不改变几何”这一条底气。
+
+\subsection{矩阵是线性映射：它不是表格，是函数}\label{p1:mat}
+
+很多同学对矩阵的第一印象是“一个方方正正的数表”。这没错，但它只描述了矩阵的\emph{长相}，没描述它的\emph{作用}。更准确的理解是：
+
+\begin{center}
+\textbf{一个矩阵就是一个函数：输入一个向量，输出另一个向量。}
+\end{center}
+
+固定一个 $m\times n$ 的矩阵 $A$，对任意 $\mathbf{x}\in\R^n$，$A\mathbf{x}\in\R^m$ 都是一个新向量。而且这个函数有很好的性质——\textbf{线性}：
+
+\begin{definition}[线性映射]\label{p1:def-linear}
+映射 $f:\R^n\to\R^m$ 称为\textbf{线性的}，如果对任意向量 $\mathbf{x},\mathbf{z}$ 和任意实数 $\alpha,\beta$，都有
+\begin{equation}
+  f(\alpha\mathbf{x}+\beta\mathbf{z}) = \alpha f(\mathbf{x})+\beta f(\mathbf{z}).
+\end{equation}
+可以证明，$\R^n\to\R^m$ 的线性映射和 $m\times n$ 的矩阵一一对应，所以“矩阵”和“线性映射”在数学上其实是同一件事的两种说法。
+\end{definition}
+
+线性这个词的人话意思是“\emph{先混合再变换，等于先变换再混合}”。它的重要性在于：只要知道矩阵对基向量的作用，就知道它对所有向量的作用，因为任何向量都是基向量的线性组合。
+
+现在讲这一节最重要的技巧：\textbf{矩阵乘法的两种读法}。同一个式子 $A\mathbf{x}$，可以从两个角度看。我们拿具体矩阵来演示。设
+\begin{equation}\label{p1:eq-A}
+  A=\begin{bmatrix} 2 & -1 \\ 1 & 3 \end{bmatrix},
+  \qquad
+  \mathbf{x}=\begin{bmatrix} 1 \\ 2 \end{bmatrix}.
+\end{equation}
+
+\textbf{读法一（按列组合）：} 把 $\mathbf{x}$ 的分量当成“配方比例”，去混合 $A$ 的\textbf{列}：
+\begin{equation}
+  A\mathbf{x}
+  = x_1\mathbf{a}_1 + x_2\mathbf{a}_2
+  = 1\cdot\begin{bmatrix} 2 \\ 1 \end{bmatrix}
+  + 2\cdot\begin{bmatrix} -1 \\ 3 \end{bmatrix}
+  = \begin{bmatrix} 2-2 \\ 1+6 \end{bmatrix}
+  = \begin{bmatrix} 0 \\ 7 \end{bmatrix},
+\end{equation}
+其中 $\mathbf{a}_1=(2,1)^\top$、$\mathbf{a}_2=(-1,3)^\top$ 是 $A$ 的两列。这个读法回答的问题是：\emph{输出的那个向量，是由输入的“配料”把 $A$ 的列混合出来的}。做图形学、做坐标变换时，我们几乎总是这样看矩阵——每一列就是“某个坐标轴被拉伸/旋转后变成了什么”。
+
+\textbf{读法二（按行点积）：} 输出的第 $i$ 个分量，是 $A$ 的第 $i$ \textbf{行}和 $\mathbf{x}$ 做内积：
+\begin{align}
+  (A\mathbf{x})_1 &= (2,-1)\cdot(1,2) = 2\times1+(-1)\times2 = 0,\\
+  (A\mathbf{x})_2 &= (1,3)\cdot(1,2) = 1\times1+3\times2 = 7 .
+\end{align}
+这个读法回答的问题是：\emph{第 $i$ 个输出，是输入各个分量的加权和，权重就是第 $i$ 行}。做方程求解、做最小二乘、做误差传播时，我们几乎总是这样看矩阵——每一行是一个“测量方程”。
+
+两种读法算出来都是 $(0,7)^\top$，这是必然的，它们只是同一个乘法的两种心理图像。但两种图像适用的场合完全不同，这也是为什么后文里“按列看”和“按行看”会交替出现，请不要嫌烦。
+
+接下来是复合，也就是“矩阵乘法的顺序为什么是反的”。假设先对 $\mathbf{x}$ 用矩阵 $A$ 变换，再用矩阵 $B$ 变换：
+\begin{equation}
+  \mathbf{x} \;\xrightarrow{\;A\;}\; A\mathbf{x} \;\xrightarrow{\;B\;}\; B(A\mathbf{x}).
+\end{equation}
+我们想知道有没有一个矩阵 $C$ 能一步完成这件事，即 $C\mathbf{x}=B(A\mathbf{x})$ 对一切 $\mathbf{x}$ 成立。答案就是 $C=BA$——注意 $B$ 在左边、$A$ 在右边，和实际作用的顺序\textbf{相反}。这个“反”不是约定俗成的怪癖，而是函数记号的必然：$B(A\mathbf{x})$ 里 $A$ 先贴上 $\mathbf{x}$，$B$ 再贴上整个结果，所以写在纸面上就是“$B$ 在左”。
+
+\begin{remark}[顺序不能交换的数值例子]
+沿用式~\eqref{p1:eq-A} 的 $A$，再取一个把平面逆时针转 $90^\circ$ 的矩阵
+\begin{equation}
+  B=\begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix}.
+\end{equation}
+先算两个乘积（矩阵乘法就是“左矩阵的每一行点乘右矩阵的每一列”，一行一行算，不要跳步）：
+\begin{align}
+  AB &= \begin{bmatrix} 2 & -1 \\ 1 & 3 \end{bmatrix}\begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix}
+  = \begin{bmatrix}
+      2\times0+(-1)\times1 & 2\times(-1)+(-1)\times0 \\
+      1\times0+3\times1 & 1\times(-1)+3\times0
+    \end{bmatrix} \nonumber\\
+  &= \begin{bmatrix} -1 & -2 \\ 3 & -1 \end{bmatrix}, \\[4pt]
+  BA &= \begin{bmatrix} 0 & -1 \\ 1 & 0 \end{bmatrix}\begin{bmatrix} 2 & -1 \\ 1 & 3 \end{bmatrix}
+  = \begin{bmatrix}
+      0\times2+(-1)\times1 & 0\times(-1)+(-1)\times3 \\
+      1\times2+0\times1 & 1\times(-1)+0\times3
+    \end{bmatrix} \nonumber\\
+  &= \begin{bmatrix} -1 & -3 \\ 2 & -1 \end{bmatrix}.
+\end{align}
+两者明显不等。再用向量 $\mathbf{x}=(1,2)^\top$ 验证一下“先作用 $A$ 再作用 $B$”确实对应 $BA$：
+\begin{align}
+  B(A\mathbf{x}) &= B\begin{bmatrix} 0\\7 \end{bmatrix}
+  = \begin{bmatrix} 0\times0+(-1)\times7 \\ 1\times0+0\times7 \end{bmatrix}
+  = \begin{bmatrix} -7 \\ 0 \end{bmatrix},\\
+  (BA)\mathbf{x} &= \begin{bmatrix} -1 & -3 \\ 2 & -1 \end{bmatrix}\begin{bmatrix} 1\\2 \end{bmatrix}
+  = \begin{bmatrix} -1-6 \\ 2-2 \end{bmatrix} = \begin{bmatrix} -7 \\ 0 \end{bmatrix}.
+\end{align}
+结果一致，说明“函数的复合”确实按从右往左的顺序写成矩阵乘积。
+\end{remark}
+
+\textbf{这个式子在说什么？} 矩阵乘法不满足交换律，因为“先转再拉”和“先拉再转”在几何上本来就不是一回事。这个事实在本讲义里会以两种面目反复出现：一是相机里“先平移再旋转”和“先旋转再平移”得到完全不同的位姿（下一节和第二部分会讲清楚）；二是第四部分会看到，\emph{两个很小的旋转也不能随便交换顺序}——它们的差别虽然只有二阶小量，但在噪声分析里恰好就是关键的量。
+
+\subsection{内积、夹角与正交：两个方向有多“同路”}\label{p1:inner}
+
+两个向量之间除了可以相加，还能做一种“乘法”得到一个数，这就是内积。它的直觉是：\emph{把其中一个向量投影到另一个的方向上，看看有多长、方向一致还是相反}。
+
+\begin{definition}[内积与范数]\label{p1:def-inner}
+三维向量 $\mathbf{a}=(a_1,a_2,a_3)^\top$、$\mathbf{b}=(b_1,b_2,b_3)^\top$ 的\textbf{内积}（也叫点积）定义为
+\begin{equation}\label{p1:eq-inner}
+  \mathbf{a}\cdot\mathbf{b} = a_1b_1+a_2b_2+a_3b_3 = \sum_{i=1}^{3}a_ib_i .
+\end{equation}
+向量的\textbf{长度}（范数）记作 $\norm{\mathbf{a}}=\sqrt{\mathbf{a}\cdot\mathbf{a}}$。两个非零向量的夹角 $\theta\in[0,\pi]$ 由
+\begin{equation}\label{p1:eq-cos}
+  \cos\theta = \frac{\mathbf{a}\cdot\mathbf{b}}{\norm{\mathbf{a}}\,\norm{\mathbf{b}}}
+\end{equation}
+确定。
+\end{definition}
+
+\textbf{这个式子在说什么？} 内积的正负告诉你两个箭头是“大致同向”（正）、“互相垂直”（零）还是“大致反向”（负）；内积的大小则同时包含了长度和夹角的信息。式~\eqref{p1:eq-inner} 之所以长成这样，是因为它把“投影”这件事写成了一串乘加——在三维里就是三个分量分别相乘再相加。
+
+当内积为零时，两个方向互不干扰，我们给这件事一个专门的名字：
+
+\begin{definition}[正交]\label{p1:def-orth}
+若 $\mathbf{a}\cdot\mathbf{b}=0$，称 $\mathbf{a}$ 与 $\mathbf{b}$ \textbf{正交}（垂直），记作 $\mathbf{a}\perp\mathbf{b}$。一组两两正交、且每个向量长度都是 $1$ 的基，称为\textbf{标准正交基}（orthonormal basis）。
+\end{definition}
+
+\begin{remark}[正交的数值例子与投影公式]
+取 $\mathbf{u}=(1,2,2)^\top$、$\mathbf{v}=(2,1,-2)^\top$，则
+\begin{equation}
+  \mathbf{u}\cdot\mathbf{v}=1\times2+2\times1+2\times(-2)=2+2-4=0,
+\end{equation}
+所以 $\mathbf{u}\perp\mathbf{v}$。顺便算一下长度：$\norm{\mathbf{u}}=\sqrt{1+4+4}=3$，$\norm{\mathbf{v}}=\sqrt{4+1+4}=3$，两个向量长度相同、夹角 $90^\circ$。
+
+再算一个投影。把 $\mathbf{a}=(2,3)^\top$ 投影到 $\mathbf{u}=(1,1)^\top$ 的方向上。投影后的向量一定形如 $p\mathbf{u}$（$p$ 是某个标量），要求残差 $\mathbf{r}=\mathbf{a}-p\mathbf{u}$ 与 $\mathbf{u}$ 垂直：
+\begin{equation}
+  \mathbf{r}\cdot\mathbf{u} = (\mathbf{a}-p\mathbf{u})\cdot\mathbf{u} = \mathbf{a}\cdot\mathbf{u} - p\,\norm{\mathbf{u}}^2 = 0
+  \quad\Longrightarrow\quad
+  p=\frac{\mathbf{a}\cdot\mathbf{u}}{\norm{\mathbf{u}}^2}.
+\end{equation}
+这就是\textbf{投影公式}：
+\begin{equation}\label{p1:eq-proj}
+  \operatorname{proj}_{\mathbf{u}}(\mathbf{a}) = \frac{\mathbf{a}\cdot\mathbf{u}}{\mathbf{u}\cdot\mathbf{u}}\,\mathbf{u}.
+\end{equation}
+代入数字：$\mathbf{a}\cdot\mathbf{u}=2+3=5$，$\mathbf{u}\cdot\mathbf{u}=2$，所以 $p=2.5$，投影向量是 $(2.5,2.5)^\top$，残差是
+\begin{equation}
+  \mathbf{r}=(2,3)-(2.5,2.5)=(-0.5,0.5),
+  \qquad
+  \mathbf{r}\cdot\mathbf{u} = -0.5+0.5=0,
+\end{equation}
+确实验证了残差与投影方向垂直。这个“残差垂直于投影方向”的几何图像，其实就是第~\ref{p1:ls} 节最小二乘的全部秘密，后面会再见到它一次。
+\end{remark}
+
+把投影公式写成矩阵，会得到一个有用的东西。对固定方向 $\mathbf{u}$，定义
+\begin{equation}\label{p1:eq-projmat}
+  P_{\mathbf{u}} = \frac{\mathbf{u}\mathbf{u}^\top}{\mathbf{u}^\top\mathbf{u}},
+\end{equation}
+则 $P_{\mathbf{u}}\mathbf{a}$ 恰好就是 $\mathbf{a}$ 在 $\mathbf{u}$ 方向上的投影。以 $\mathbf{u}=(1,1)^\top$ 为例：
+\begin{equation}
+  P_{\mathbf{u}} = \frac{1}{2}\begin{bmatrix}1\\1\end{bmatrix}\begin{bmatrix}1&1\end{bmatrix}
+  = \frac{1}{2}\begin{bmatrix}1&1\\1&1\end{bmatrix}
+  = \begin{bmatrix}0.5&0.5\\0.5&0.5\end{bmatrix},
+\end{equation}
+而 $P_{\mathbf{u}}(2,3)^\top=(0.5\times2+0.5\times3,\;0.5\times2+0.5\times3)^\top=(2.5,2.5)^\top$，和上面一致。再乘一次自己：
+\begin{equation}
+  P_{\mathbf{u}}P_{\mathbf{u}} = \begin{bmatrix}0.5&0.5\\0.5&0.5\end{bmatrix}
+  \begin{bmatrix}0.5&0.5\\0.5&0.5\end{bmatrix}
+  = \begin{bmatrix}0.5&0.5\\0.5&0.5\end{bmatrix} = P_{\mathbf{u}} .
+\end{equation}
+\textbf{这个式子在说什么？} 把一个向量投影两次和投影一次结果相同——第一次之后它已经在那个方向上了，再投影当然不会动。这种“幂等”性质后面在分析“什么信息被保留、什么信息被丢掉”时会很有用。
+
+正交还有一个非常好用的推论：\textbf{在标准正交基下，坐标可以直接用内积算出来}。设 $\{\mathbf{b}_1,\mathbf{b}_2,\mathbf{b}_3\}$ 标准正交，$\mathbf{v}=c_1\mathbf{b}_1+c_2\mathbf{b}_2+c_3\mathbf{b}_3$，两边同乘 $\mathbf{b}_i$（内积）：
+\begin{equation}
+  \mathbf{b}_i\cdot\mathbf{v} = c_1(\mathbf{b}_i\cdot\mathbf{b}_1)+c_2(\mathbf{b}_i\cdot\mathbf{b}_2)+c_3(\mathbf{b}_i\cdot\mathbf{b}_3) = c_i,
+\end{equation}
+因为只有 $j=i$ 那一项的内积是 $1$，其余都是 $0$。也就是说：
+\begin{equation}
+  c_i = \mathbf{b}_i\cdot\mathbf{v}.
+\end{equation}
+\textbf{这个式子在说什么？} 如果尺子是标准正交的，那么“量坐标”不需要解任何方程，每个坐标就是一次点积。这件事在旋转矩阵那里会带来一个巨大的便利：旋转矩阵的列就是一组标准正交基，所以它的逆矩阵不用求，转置一下就行（第~\ref{p1:rot} 节式~\eqref{p1:eq-Rinv}）。
+
+\subsection{叉积：两个方向的“垂直积木”}\label{p1:cross}
+
+内积吃进两个向量、吐出一个数；叉积吃进两个三维向量、吐出一个\emph{向量}。它的直觉是：
+
+\begin{center}
+\textbf{两个向量张成一个平行四边形，叉积给出“垂直于这个平行四边形”的方向，长度等于平行四边形的面积。}
+\end{center}
+
+\begin{definition}[叉积]\label{p1:def-cross}
+对 $\mathbf{a}=(a_1,a_2,a_3)^\top$、$\mathbf{b}=(b_1,b_2,b_3)^\top$，定义
+\begin{equation}\label{p1:eq-cross}
+  \mathbf{a}\times\mathbf{b} =
+  \begin{bmatrix}
+    a_2b_3-a_3b_2 \\
+    a_3b_1-a_1b_3 \\
+    a_1b_2-a_2b_1
+  \end{bmatrix}.
+\end{equation}
+\end{definition}
+
+\textbf{这个式子在说什么？} 每个分量都是“另外两个坐标的交叉相乘再相减”，所以叫叉积。你不用刻意背它，只要记住两条性质就能自己推出来：结果是垂直于 $\mathbf{a}$ 和 $\mathbf{b}$ 的，并且长度是 $\norm{\mathbf{a}}\,\norm{\mathbf{b}}\sin\theta$。
+
+叉积有三条常用性质，都能从式~\eqref{p1:eq-cross} 直接验证：
+
+\begin{enumerate}
+  \item \textbf{反交换}：$\mathbf{b}\times\mathbf{a} = -\mathbf{a}\times\mathbf{b}$。交换两个向量，结果反向。
+  \item \textbf{垂直于两者}：$\mathbf{a}\cdot(\mathbf{a}\times\mathbf{b})=0$，$\mathbf{b}\cdot(\mathbf{a}\times\mathbf{b})=0$。
+  \item \textbf{长度等于面积}：$\norm{\mathbf{a}\times\mathbf{b}}=\norm{\mathbf{a}}\,\norm{\mathbf{b}}\sin\theta$，所以三角形面积是 $\tfrac12\norm{\mathbf{a}\times\mathbf{b}}$。
+\end{enumerate}
+
+“方向”则由\textbf{右手定则}确定：右手四指从 $\mathbf{a}$ 弯向 $\mathbf{b}$，大拇指所指的方向就是 $\mathbf{a}\times\mathbf{b}$。在标准正交的右手系里有
+\begin{equation}
+  \mathbf{e}_1\times\mathbf{e}_2=\mathbf{e}_3,\qquad
+  \mathbf{e}_2\times\mathbf{e}_3=\mathbf{e}_1,\qquad
+  \mathbf{e}_3\times\mathbf{e}_1=\mathbf{e}_2 .
+\end{equation}
+
+\begin{remark}[叉积的数值例子]
+取平面上的两个向量 $\mathbf{a}=(2,1,0)^\top$、$\mathbf{b}=(1,3,0)^\top$。按式~\eqref{p1:eq-cross}：
+\begin{equation}
+  \mathbf{a}\times\mathbf{b}
+  = \begin{bmatrix}
+      1\times0-0\times3 \\
+      0\times1-2\times0 \\
+      2\times3-1\times1
+    \end{bmatrix}
+  = \begin{bmatrix}0\\0\\5\end{bmatrix}.
+\end{equation}
+方向沿 $z$ 轴（正方向），长度是 $5$，正好等于 $\mathbf{a}$、$\mathbf{b}$ 张成的平行四边形面积（底 $\norm{\mathbf{a}}=\sqrt5$，高……用公式直接算同样得 $5$；对应三角形面积是 $2.5$）。再验证垂直性：
+\begin{equation}
+  \mathbf{a}\cdot(\mathbf{a}\times\mathbf{b}) = (2,1,0)\cdot(0,0,5)=0,
+  \qquad
+  \mathbf{b}\cdot(\mathbf{a}\times\mathbf{b}) = (1,3,0)\cdot(0,0,5)=0 .
+\end{equation}
+\end{remark}
+
+叉积有一个特别有用的矩阵写法。定义与向量 $\mathbf{a}=(a_1,a_2,a_3)^\top$ 对应的\textbf{反对称矩阵}
+\begin{equation}\label{p1:eq-skew}
+  [\mathbf{a}]_\times =
+  \begin{bmatrix}
+    0 & -a_3 & a_2 \\
+    a_3 & 0 & -a_1 \\
+    -a_2 & a_1 & 0
+  \end{bmatrix},
+\end{equation}
+它满足一条关键恒等式：
+\begin{equation}\label{p1:eq-skew-cross}
+  [\mathbf{a}]_\times\,\mathbf{b} = \mathbf{a}\times\mathbf{b}.
+\end{equation}
+也就是说，“用 $\mathbf{a}$ 去叉乘别人”这个操作，可以写成一个矩阵乘法。拿上面的例子验证：$\mathbf{a}=(2,1,0)$ 对应
+\begin{equation}
+  [\mathbf{a}]_\times=\begin{bmatrix}0&0&1\\0&0&-2\\-1&2&0\end{bmatrix},
+  \qquad
+  [\mathbf{a}]_\times\mathbf{b}=\begin{bmatrix}0&0&1\\0&0&-2\\-1&2&0\end{bmatrix}\begin{bmatrix}1\\3\\0\end{bmatrix}
+  =\begin{bmatrix}0\\0\\-1+6\end{bmatrix}=\begin{bmatrix}0\\0\\5\end{bmatrix},
+\end{equation}
+和直接算叉积的结果一模一样。这个“叉积等于乘一个反对称矩阵”的写法，下一节推导小角度旋转时会直接用到——因为旋转的“一阶效应”恰好就是一个反对称矩阵。
+
+\textbf{叉积在这份讲义里用在哪？} 至少三处：第一，两个方向叉乘得到法向量，用来描述平面（标签平面）的朝向，第二部分会用到；第二，$\mathbf{a}\times\mathbf{b}$ 的反对称矩阵形式是旋转小角度近似的核心（下一节）；第三，验证坐标系的左右手性——相机系的 $x$ 轴向右、$y$ 轴向下、$z$ 轴向前，按右手定则 $\mathbf{x}\times\mathbf{y}$ 指向屏幕内部，也就是 $+z$ 方向，所以它确实是右手系。这个约定在第二部分推导投影符号时非常重要。
+
+\subsection{旋转矩阵：五条性质与三个自由度}\label{p1:rot}
+
+现在到这一部分最核心的对象。旋转是我们描述“标签朝向”的语言，也是后面位姿估计里最难缠的部分。先给直觉：
+
+\begin{center}
+\textbf{旋转就是“把整个空间刚性转一下”：不拉伸、不压缩、不剪切、不镜像，只改变方向。}
+\end{center}
+
+在三维里，绕原点的旋转可以用一个 $3\times3$ 矩阵 $R$ 表示，作用方式就是 $\mathbf{p}'=R\mathbf{p}$。但并不是随便一个 $3\times3$ 矩阵都配叫旋转。下面我们把旋转矩阵的性质逐条推出来，每一条都回答一个“为什么”。
+
+\subsubsection{性质一：转置乘自身等于单位阵（列是标准正交基）}
+
+“旋转不改变长度”是最基本的物理要求。设对任意 $\mathbf{p}$ 都有
+\begin{equation}
+  \norm{R\mathbf{p}} = \norm{\mathbf{p}} .
+\end{equation}
+平方展开：
+\begin{equation}
+  (R\mathbf{p})^\top(R\mathbf{p}) = \mathbf{p}^\top R^\top R\,\mathbf{p} = \mathbf{p}^\top\mathbf{p}.
+\end{equation}
+既然对一切 $\mathbf{p}$ 成立，那么矩阵 $R^\top R$ 只能是单位阵（严格地说：取 $\mathbf{p}$ 分别为各个基向量，可以推出对角线是 $1$；取 $\mathbf{p}=\mathbf{e}_i+\mathbf{e}_j$，再用长度条件，可以推出非对角线是 $0$）。于是
+\begin{equation}\label{p1:eq-RtR}
+  R^\top R = I .
+\end{equation}
+
+\textbf{这个式子在说什么？} 用列读法看最清楚：$R$ 的第 $i$ 列是 $\mathbf{c}_i=R\mathbf{e}_i$，即“原来的第 $i$ 根坐标轴被转到哪里去了”。而 $R^\top R$ 的第 $(i,j)$ 个元素恰好是 $\mathbf{c}_i\cdot\mathbf{c}_j$。所以 $R^\top R=I$ 等价于说：\emph{旋转矩阵的三个列向量互相垂直、长度都为 $1$}——它们构成一组标准正交基。这也解释了为什么“保长度”这么强的一个几何要求，在代数上居然只是一个乘法等式。
+
+\subsubsection{性质二：行列式的绝对值必为一，真旋转取正一}
+
+对式~\eqref{p1:eq-RtR} 两边取行列式：
+\begin{equation}
+  \det(R^\top R) = \det(R^\top)\det(R) = (\det R)^2 = \det I = 1,
+\end{equation}
+所以
+\begin{equation}\label{p1:eq-det}
+  \det R = \pm 1 .
+\end{equation}
+（这里用了行列式的两条基本性质：$\det(R^\top)=\det R$，以及 $\det(AB)=\det A\det B$。）
+
+那为什么真正的旋转只能取 $+1$？取 $-1$ 的矩阵满足“保长度”，但它做的是\textbf{镜像}，会把左右手互换。看最直观的例子：
+\begin{equation}
+  M=\begin{bmatrix}1&0&0\\0&1&0\\0&0&-1\end{bmatrix},
+  \qquad
+  M\mathbf{e}_1=\mathbf{e}_1,\quad M\mathbf{e}_2=\mathbf{e}_2,\quad M\mathbf{e}_3=-\mathbf{e}_3,
+\end{equation}
+它把 $z$ 轴翻了个面，$\det M = -1$。用叉积检验手性：一方面
+\begin{equation}
+  M(\mathbf{e}_1\times\mathbf{e}_2) = M\mathbf{e}_3 = -\mathbf{e}_3,
+\end{equation}
+另一方面
+\begin{equation}
+  (M\mathbf{e}_1)\times(M\mathbf{e}_2) = \mathbf{e}_1\times\mathbf{e}_2=\mathbf{e}_3 .
+\end{equation}
+两者差一个负号。也就是说，镜像把“右手定则”变成了“左手定则”，而真实的旋转（你用手把一本书转来转去）永远保持右手定则不变。
+
+还有一个更“连续”的说法：单位阵 $I$ 的 $\det$ 是 $+1$；如果存在一条连续路径，把 $I$ 连续地变成某个 $\det=-1$ 的矩阵，那么行列式作为一个连续函数，中途必然经过 $\det=0$。但 $\det=0$ 意味着矩阵把一个三维体压扁成平面甚至一条线，那就不是“刚性旋转”了。所以 $+1$ 和 $-1$ 是两个互不相通的“世界”，只有 $\det=+1$ 的那一支才对应真正的旋转。数学上我们把满足式~\eqref{p1:eq-RtR} 且 $\det=+1$ 的矩阵全体记作 $\SO{3}$，读作“特殊正交群三维”。
+
+\textbf{这个式子在说什么？} 保长度只排除拉伸，行列式还额外排除镜像。这两个条件合起来，才把“旋转”和“旋转 + 镜像”区分开。后面做位姿估计时，如果把一个 $\det=-1$ 的矩阵误当成旋转，画出来的标签就会是“镜中像”，这是实践中真实会犯的错误。
+
+\subsubsection{性质三：保夹角、保原点}
+
+对任意两个向量 $\mathbf{a}$、$\mathbf{b}$，用式~\eqref{p1:eq-RtR}：
+\begin{equation}
+  (R\mathbf{a})\cdot(R\mathbf{b}) = (R\mathbf{a})^\top(R\mathbf{b}) = \mathbf{a}^\top R^\top R\,\mathbf{b} = \mathbf{a}^\top\mathbf{b} = \mathbf{a}\cdot\mathbf{b}.
+\end{equation}
+内积不变，夹角自然不变（因为夹角只由内积和长度决定，式~\eqref{p1:eq-cos}）。另外 $R\mathbf{0}=\mathbf{0}$，旋转保持原点不动——这一条看似显然，其实是后面“平移为什么不能写成 $3\times3$ 矩阵”的关键（第~\ref{p1:hom} 节）。
+
+\subsubsection{性质四：逆矩阵就是转置}
+
+由式~\eqref{p1:eq-RtR}，在等式两边同乘 $R^{-1}$（它一定存在，因为 $\det R=\pm1\neq0$）：
+\begin{equation}\label{p1:eq-Rinv}
+  R^{-1} = R^\top .
+\end{equation}
+
+\textbf{这个式子在说什么？} 把旋转“倒回去”（反向旋转 $\theta$，等价于正向旋转 $-\theta$）不需要做任何数值求解，把矩阵转置一下就行。这件事在计算上是巨大的福利：后面要反复做“相机系到世界系”的反向变换，如果每次都要真正求逆，不仅慢，还会引入舍入误差。顺便说，$R^\top R=I$ 也说明 $RR^\top=I$，即 $R$ 的\textbf{行}同样构成标准正交基。
+
+\begin{remark}[旋转矩阵的数值验证]
+取绕 $z$ 轴转 $30^\circ$ 的旋转矩阵
+\begin{equation}\label{p1:eq-Rz30}
+  R_z(30^\circ)=
+  \begin{bmatrix}
+    \cos30^\circ & -\sin30^\circ & 0\\
+    \sin30^\circ & \cos30^\circ & 0\\
+    0 & 0 & 1
+  \end{bmatrix}
+  =
+  \begin{bmatrix}
+    0.8660254 & -0.5 & 0\\
+    0.5 & 0.8660254 & 0\\
+    0 & 0 & 1
+  \end{bmatrix}.
+\end{equation}
+逐条验证：$\det R_z=0.8660254^2+0.5^2=0.75+0.25=1$，没错；转置乘自身，主对角线之外的两项是 $0.8660254\times(-0.5)+0.5\times0.8660254=0$，主对角线是 $0.8660254^2+0.5^2=1$，所以 $R^\top R=I$。
+
+再看保长度：取 $\mathbf{v}=(1,2,0)^\top$，则
+\begin{equation}
+  R_z\mathbf{v} =
+  \begin{bmatrix}
+    0.8660254\times1-0.5\times2\\
+    0.5\times1+0.8660254\times2\\
+    0
+  \end{bmatrix}
+  =\begin{bmatrix}-0.1339746\\2.2320508\\0\end{bmatrix},
+\end{equation}
+长度平方 $=(-0.1339746)^2+(2.2320508)^2=0.017949+4.982051=5.000000$，和 $\norm{\mathbf{v}}^2=1^2+2^2=5$ 完全一致。夹角也是：$R_z\mathbf{e}_1=(0.8660254,0.5,0)$，$R_z\mathbf{e}_2=(-0.5,0.8660254,0)$，内积 $=0.8660254\times(-0.5)+0.5\times0.8660254=0$，原来垂直，转完仍然垂直。
+\end{remark}
+
+\subsubsection{性质五：两个旋转复合还是旋转}
+
+设 $R_1,R_2$ 都是旋转矩阵。先看正交性：
+\begin{equation}
+  (R_2R_1)^\top(R_2R_1) = R_1^\top R_2^\top R_2 R_1 = R_1^\top I R_1 = R_1^\top R_1 = I,
+\end{equation}
+再看行列式：
+\begin{equation}
+  \det(R_2R_1)=\det R_2\det R_1 = 1\times1 = 1.
+\end{equation}
+所以 $R_2R_1$ 也满足旋转矩阵的两条定义。\textbf{这个式子在说什么？} “连续转两次”仍然是一次旋转——旋转的集合对乘法封闭。这个性质（加上逆存在、单位元存在、结合律）就是数学家所说的“群”，$\SO{3}$ 是群，而单位阵 $I$ 是其中的“不转”。
+
+\subsubsection{旋转矩阵的自由度为什么是 3}
+
+一个 $3\times3$ 矩阵有 $9$ 个数。但旋转矩阵受到约束：三列各自长度为 $1$（$3$ 个约束），三列两两垂直（$\binom{3}{2}=3$ 个约束），一共 $6$ 个独立的约束。$9-6=3$，所以\textbf{旋转只有三个自由度}。
+
+这三个自由度的物理意义也很好想：要指定一个朝向，你可以先指定“转轴的方向”（一个单位向量，二维球面上一个点，$2$ 个自由度），再指定“绕这个轴转了多少度”（$1$ 个自由度），$2+1=3$。或者用飞机来类比：偏航、俯仰、滚转，也是三个角度。这个“$3$”会在第~\ref{p1:param} 节变成具体的参数化方案；而“位姿 = 旋转 $3$ + 平移 $3$ = $6$ 个自由度”则是第三部分所有方程的未知数个数，务必记牢。
+
+\subsubsection{小角度旋转的线性近似（第四部分的主力工具）}\label{p1:small}
+
+现在讲一个\emph{极其重要}的近似。它是第四部分分析“噪声下为什么会出现两个解”时最常用的工具，所以这里会把每一步都写出来。
+
+\textbf{为什么需要它？} 第四部分会考虑这样的情形：真实的位姿是 $R$，算法估出来的是 $R+\Delta R$，两者相差一个\emph{小}旋转。小旋转本身是个矩阵，带着一堆三角函数；但如果我们能用普通的三维向量加法来描述它，那么“误差如何传播”就变成了线性代数问题（雅可比、最小二乘），一切都好办了。
+
+\textbf{工具准备：Rodrigues 公式。} 设旋转轴为单位向量 $\mathbf{k}$（$\norm{\mathbf{k}}=1$），转角为 $\theta$，则绕该轴旋转的矩阵是（推导见第~\ref{p1:param} 节）
+\begin{equation}\label{p1:eq-rodrigues-pre}
+  R(\mathbf{k},\theta) = I + \sin\theta\,[\mathbf{k}]_\times + (1-\cos\theta)\,[\mathbf{k}]_\times^2 .
+\end{equation}
+这里 $[\mathbf{k}]_\times$ 就是式~\eqref{p1:eq-skew} 定义的反对称矩阵。
+
+\textbf{第一步：把三角函数换成幂级数。} 由泰勒展开
+\begin{equation}
+  \sin\theta = \theta - \frac{\theta^3}{6}+\frac{\theta^5}{120}-\cdots,
+  \qquad
+  \cos\theta = 1 - \frac{\theta^2}{2}+\frac{\theta^4}{24}-\cdots,
+\end{equation}
+所以 $1-\cos\theta = \dfrac{\theta^2}{2}-\dfrac{\theta^4}{24}+\cdots$。把这些代回式~\eqref{p1:eq-rodrigues-pre}：
+\begin{equation}
+  R(\mathbf{k},\theta) = I + \left(\theta-\frac{\theta^3}{6}+\cdots\right)[\mathbf{k}]_\times
+  + \left(\frac{\theta^2}{2}-\cdots\right)[\mathbf{k}]_\times^2 .
+\end{equation}
+\textbf{第二步：只保留到 $\theta$ 的一次项。} 当 $\theta$ 很小时，$\theta^2$、$\theta^3$ 是更高阶的小量，扔掉：
+\begin{equation}\label{p1:eq-smallrot}
+  \boxed{\,R(\mathbf{k},\theta)\approx I+\theta\,[\mathbf{k}]_\times = I+[\boldsymbol{\omega}]_\times\,},
+  \qquad \boldsymbol{\omega}=\theta\mathbf{k}.
+\end{equation}
+这里用了 $[\boldsymbol{\omega}]_\times=\theta[\mathbf{k}]_\times$（因为反对称矩阵对向量是线性的）。三个数 $\omega_1,\omega_2,\omega_3$ 就是“小旋转向量”，它的方向是转轴，长度是转角。原来要用 $9$ 个数加 $6$ 个约束才能描述的旋转，在小角度下退化成 $3$ 个任意实数——这正是我们想要的。
+
+\textbf{第三步：看它对一个点做了什么。} 用式~\eqref{p1:eq-skew-cross}，小旋转作用在点 $\mathbf{p}$ 上：
+\begin{equation}\label{p1:eq-smallrot-apply}
+  R\mathbf{p} \approx (I+[\boldsymbol{\omega}]_\times)\mathbf{p} = \mathbf{p} + \boldsymbol{\omega}\times\mathbf{p}.
+\end{equation}
+
+\textbf{这个式子在说什么？} 小旋转几乎不改变点的位置，只把它挪动一个“垂直于 $\mathbf{p}$ 的小位移”$\boldsymbol{\omega}\times\mathbf{p}$，位移大小正比于 $\norm{\boldsymbol{\omega}}\norm{\mathbf{p}}\sin\alpha$（$\alpha$ 是旋转轴与 $\mathbf{p}$ 的夹角）。离转轴越远的点动得越多，正好符合我们对“转”的直觉。而且，$R\mathbf{p}-\mathbf{p}$ 与 $\mathbf{p}$ 之间的关系是\textbf{线性}的：它是 $\boldsymbol{\omega}$ 的线性函数。这就是“线性化”的全部内容。
+
+\begin{remark}[小角度近似到底有多准]
+取 $\theta=0.01$ 弧度（约 $0.57^\circ$），绕 $z$ 轴。精确矩阵是（保留七位小数）
+\begin{equation}
+  R_z(0.01)=
+  \begin{bmatrix}
+    \cos0.01 & -\sin0.01 & 0\\
+    \sin0.01 & \cos0.01 & 0\\
+    0&0&1
+  \end{bmatrix}
+  =
+  \begin{bmatrix}
+    0.9999500 & -0.0099998 & 0\\
+    0.0099998 & 0.9999500 & 0\\
+    0&0&1
+  \end{bmatrix},
+\end{equation}
+一阶近似是
+\begin{equation}
+  I+[\boldsymbol{\omega}]_\times =
+  \begin{bmatrix}
+    1 & -0.01 & 0\\
+    0.01 & 1 & 0\\
+    0&0&1
+  \end{bmatrix}.
+\end{equation}
+两者逐元素相减，最大误差出现在对角线上：$0.9999500-1=-0.0000500$，绝对值是 $5.0\times10^{-5}$。而理论上的二阶项是 $\theta^2/2=0.01^2/2=0.00005$，完全对得上。换算成相对误差：$5.0\times10^{-5}/0.01=0.5\%$。也就是说，用一阶近似代替精确旋转，误差是“角度本身的千分之五”。
+\end{remark}
+
+\textbf{什么时候可以用？} 从上面的估算能总结出一条经验法则：相对误差约为 $\theta/2$（$\theta$ 用弧度）。若要求相对误差不超过 $1\%$，需要 $\theta\le0.02$ 弧度，约 $1.15^\circ$；若允许 $5\%$，则 $\theta\le0.1$ 弧度，约 $5.7^\circ$。第四部分讨论的位姿扰动通常远小于这个量级，所以放心用一阶近似。
+
+顺带说，这个近似还有一个不太起眼但很重要的推论：\textbf{两个小旋转的复合，一阶上就是“旋转向量相加”}。直接把两个近似矩阵相乘：
+\begin{align}
+  (I+[\boldsymbol{\omega}_1]_\times)(I+[\boldsymbol{\omega}_2]_\times)
+  &= I + [\boldsymbol{\omega}_1]_\times + [\boldsymbol{\omega}_2]_\times + [\boldsymbol{\omega}_1]_\times[\boldsymbol{\omega}_2]_\times \nonumber\\
+  &\approx I + [\boldsymbol{\omega}_1+\boldsymbol{\omega}_2]_\times ,
+\end{align}
+最后一个近似扔掉了二阶项 $[\boldsymbol{\omega}_1]_\times[\boldsymbol{\omega}_2]_\times$。所以小的旋转可以像普通向量那样相加。但把两个乘积交换顺序：
+\begin{equation}\label{p1:eq-commutator}
+\begin{aligned}
+  &(I+[\boldsymbol{\omega}_1]_\times)(I+[\boldsymbol{\omega}_2]_\times)
+  -(I+[\boldsymbol{\omega}_2]_\times)(I+[\boldsymbol{\omega}_1]_\times)\\
+  &\qquad = [\boldsymbol{\omega}_1]_\times[\boldsymbol{\omega}_2]_\times - [\boldsymbol{\omega}_2]_\times[\boldsymbol{\omega}_1]_\times
+  = [\boldsymbol{\omega}_1\times\boldsymbol{\omega}_2]_\times ,
+\end{aligned}
+\end{equation}
+最后一个等号是一个纯代数的恒等式。取具体数字看看有多大：令 $\boldsymbol{\omega}_1=(0.01,0,0)^\top$，$\boldsymbol{\omega}_2=(0,0.02,0)^\top$，算得叉积 $\boldsymbol{\omega}_1\times\boldsymbol{\omega}_2=(0,0,0.0002)^\top$。两个复合顺序的矩阵之差，非对角元素正好是 $\pm2\times10^{-4}$，和 $\theta_1\theta_2$ 同量级。
+
+\textbf{这个式子在说什么？} 小旋转“一阶可加”，但“二阶不可交换”。两个各自 $0.01$ 弧度的小旋转，颠倒顺序后矩阵差了万分之二，看起来微不足道；但在第四部分里，当两个解在图像上只差几个像素时，决定谁更“像是真的”的恰恰就是这个量级的东西。更实际地，它告诉我们：优化中不能假装旋转是普通向量，除非所有旋转都很小——而“很小”这个前提一旦不成立（比如标签倾斜得厉害），误差就会从二阶项里冒出来。
+
+最后强调一句：式~\eqref{p1:eq-smallrot} 和式~\eqref{p1:eq-smallrot-apply} 是两种写法。前者是“矩阵层面的线性化”，后者是“点层面的线性化”。第四部分推雅可比时两张皮都要用到：对旋转参数求导时用前者的思想（把 $R$ 换成 $I+[\boldsymbol{\omega}]_\times$），对像素坐标求导时用后者（看一个点被挪到哪里去了）。
+
+\subsection{旋转的参数化：欧拉角、轴角与 Rodrigues 公式}\label{p1:param}
+
+上一节我们知道了旋转矩阵有 $9$ 个数、$6$ 个约束、$3$ 个自由度。可是当我们要把“估计旋转”交给一个数值算法时，总不能让算法去猜 $9$ 个数再祈祷它们满足约束——那是很糟糕的表示方式。我们需要用\textbf{三个数}来参数化旋转：三个数天然满足“三个自由度”，算法可以在三个数的空间里无约束地搜索。这就是本节的主题。顺带说明，本节的“轴角”和“Rodrigues 公式”不是数学装饰，第四部分一阶近似的起点就是它们。
+
+\subsubsection{欧拉角：依次绕三个轴转}
+
+最符合人类直觉的方案是欧拉角：\emph{依次绕三个坐标轴旋转三个角度}。比如飞机的姿态就叫偏航（yaw，绕竖直轴）、俯仰（pitch，绕横轴）、滚转（roll，绕纵轴）。数学上可以写成
+\begin{equation}\label{p1:eq-euler}
+  R = R_z(\alpha)\,R_y(\beta)\,R_x(\gamma),
+\end{equation}
+意思是：先绕 $x$ 轴转 $\gamma$，再绕 $y$ 轴转 $\beta$，最后绕 $z$ 轴转 $\alpha$（注意矩阵乘法从右往左作用）。每个 $R_x,R_y,R_z$ 都是形如式~\eqref{p1:eq-Rz30} 的初等旋转矩阵。这个方案的好处是三个角都有明确的物理含义，人一眼能看懂“标签偏了 $20$ 度”。
+
+\begin{remark}[欧拉角的数值例子]
+取 $\alpha=90^\circ$、$\beta=0$、$\gamma=0$，则 $R=R_z(90^\circ)$：
+\begin{equation}
+  R=
+  \begin{bmatrix}
+    \cos90^\circ & -\sin90^\circ & 0\\
+    \sin90^\circ & \cos90^\circ & 0\\
+    0&0&1
+  \end{bmatrix}
+  =\begin{bmatrix}0&-1&0\\1&0&0\\0&0&1\end{bmatrix},
+\end{equation}
+它把 $x$ 轴转到 $y$ 轴方向：$R(1,0,0)^\top=(0,1,0)^\top$。
+\end{remark}
+
+但欧拉角有一个著名的坏毛病，叫\textbf{万向节锁}（gimbal lock）：当中间那个角 $\beta=\pm90^\circ$ 时，第一个轴和第三个轴被“转”到了同一个方向上。具体到式~\eqref{p1:eq-euler}，当 $\beta=90^\circ$ 时，$R_y(90^\circ)$ 会把 $x$ 轴转到 $-z$ 方向，于是 $R_z$ 和 $R_x$ 变成绕同一根轴旋转——两个参数干同一件事，有一个自由度被“吃掉”了。这在数值上表现为参数化出现奇异点：某些旋转对应的三个角不唯一，或者求导时矩阵退化。真实云台也会这样：当两个转轴对齐时，你没法再用“先转这个再转那个”来产生绕另一个方向的转动。这个教训要记住：\emph{任何用三个数描述旋转的方案，都必然在某些地方出问题}（拓扑上不可能用三个数无奇点地覆盖所有旋转）。第四部分讨论的位姿歧义，虽然不是万向节锁，但同样是“参数化的坏点”在捣乱。
+
+\subsubsection{轴角与旋转向量}
+
+第二个方案更几何：\emph{任何旋转，都可以看成“绕某根轴 $\mathbf{k}$ 转某个角 $\theta$”}。轴是单位向量（方向 $2$ 个自由度），角度是标量（$1$ 个自由度），合起来还是 $3$。
+
+如果把轴和角乘起来，定义\textbf{旋转向量}
+\begin{equation}\label{p1:eq-rotvec}
+  \boldsymbol{\omega} = \theta\,\mathbf{k} \in \R^3 ,
+\end{equation}
+那么 $\boldsymbol{\omega}$ 就是一个普通的三维向量：方向是转轴，长度是转角。它的好处是\emph{没有约束}——任何三维向量都对应一个旋转。这个表示法在优化里特别受欢迎，因为“对旋转求导”可以直接变成“对普通三维向量求导”。
+
+它唯一的麻烦是“不唯一”：转 $2\pi$ 等于不转，所以 $\boldsymbol{\omega}$ 和 $\boldsymbol{\omega}+2\pi\mathbf{k}$ 表示同一个旋转；$\theta=\pi$ 时正反两个方向的轴也给出同一个旋转。不过这些都是“大角度”的边界问题，而我们后面关心的扰动都是小角度，$\theta\ll1$，参数化在原点附近是光滑唯一的，所以不成问题。
+
+\subsubsection{Rodrigues 公式：从轴角到矩阵}
+
+现在必须回答：给定轴 $\mathbf{k}$ 和角 $\theta$，旋转矩阵到底长什么样？答案就是 Rodrigues 公式（式~\eqref{p1:eq-rodrigues-pre}）。这里把它完整推一遍，因为推导里用到的分解思想在后面还会反复出现。
+
+设要旋转的向量是 $\mathbf{p}$。把 $\mathbf{p}$ 分解成“平行于转轴的部分”和“垂直于转轴的部分”：
+\begin{equation}\label{p1:eq-decomp}
+  \mathbf{p} = \mathbf{p}_{\parallel} + \mathbf{p}_{\perp},
+  \qquad
+  \mathbf{p}_{\parallel}=(\mathbf{k}\cdot\mathbf{p})\,\mathbf{k},
+  \qquad
+  \mathbf{p}_{\perp}=\mathbf{p}-\mathbf{p}_{\parallel}.
+\end{equation}
+两部分性质完全不同：\textbf{平行分量绕轴转的时候原地不动}（它就在轴上），\textbf{垂直分量在一个垂直于轴的平面里做二维旋转}。所以
+\begin{equation}
+  \mathbf{p}'_{\parallel}=\mathbf{p}_{\parallel},
+  \qquad
+  \mathbf{p}'_{\perp}=\cos\theta\,\mathbf{p}_{\perp}+\sin\theta\,(\mathbf{k}\times\mathbf{p}_{\perp}).
+\end{equation}
+第二式的直觉是：在垂直于轴的平面里，$\mathbf{k}\times\mathbf{p}_{\perp}$ 是把 $\mathbf{p}_{\perp}$ 逆时针转 $90^\circ$ 的结果（长度不变），所以“转 $\theta$”就是 $\cos$ 乘原方向加 $\sin$ 乘垂直方向。又因为 $\mathbf{k}\times\mathbf{p}=\mathbf{k}\times\mathbf{p}_{\perp}$（平行分量叉乘自己为零），把它们加起来：
+\begin{equation}
+  \mathbf{p}' = \mathbf{p}_{\parallel}+\cos\theta\,\mathbf{p}_{\perp}+\sin\theta\,(\mathbf{k}\times\mathbf{p}).
+\end{equation}
+把 $\mathbf{p}_{\parallel}=\mathbf{p}-\mathbf{p}_{\perp}$ 代进去，整理出“$\mathbf{p}$ 加上一个修正”：
+\begin{equation}
+  \mathbf{p}' = \mathbf{p} + (1-\cos\theta)(-\mathbf{p}_{\perp}) + \sin\theta(\mathbf{k}\times\mathbf{p}).
+\end{equation}
+现在只需处理 $-\mathbf{p}_{\perp}$。用三重叉积公式 $\mathbf{a}\times(\mathbf{b}\times\mathbf{c})=\mathbf{b}(\mathbf{a}\cdot\mathbf{c})-\mathbf{c}(\mathbf{a}\cdot\mathbf{b})$：
+\begin{equation}
+  \mathbf{k}\times(\mathbf{k}\times\mathbf{p}) = \mathbf{k}(\mathbf{k}\cdot\mathbf{p}) - \mathbf{p}(\mathbf{k}\cdot\mathbf{k}) = \mathbf{p}_{\parallel} - \mathbf{p} = -\mathbf{p}_{\perp},
+\end{equation}
+其中用了 $\norm{\mathbf{k}}^2=1$。代回：
+\begin{equation}
+  \mathbf{p}' = \mathbf{p} + \sin\theta\,(\mathbf{k}\times\mathbf{p}) + (1-\cos\theta)\,\mathbf{k}\times(\mathbf{k}\times\mathbf{p}).
+\end{equation}
+最后用式~\eqref{p1:eq-skew-cross} 把两个叉乘都写成矩阵，把 $\mathbf{p}$ 提出来：
+\begin{equation}\label{p1:eq-rodrigues}
+  \boxed{\,R(\mathbf{k},\theta) = I + \sin\theta\,[\mathbf{k}]_\times + (1-\cos\theta)\,[\mathbf{k}]_\times^2\,}
+\end{equation}
+其中 $[\mathbf{k}]_\times^2$ 表示 $[\mathbf{k}]_\times$ 自己乘自己。这就是 Rodrigues 公式。
+
+\textbf{这个式子在说什么？} 任意旋转都能拆成三块：不动（$I$）、一阶的“叉乘效应”（$\sin\theta\,[\mathbf{k}]_\times$）、二阶的“转回来一点”（$(1-\cos\theta)[\mathbf{k}]_\times^2$）。当 $\theta$ 很小时，第二块 $\approx\theta[\mathbf{k}]_\times$，第三块 $\approx0$，于是立刻回到上一节式~\eqref{p1:eq-smallrot} 的小角度近似——两条推导完全自洽。
+
+\begin{remark}[Rodrigues 公式的数值验证]
+先看绕 $z$ 轴转 $90^\circ$：$\mathbf{k}=(0,0,1)$，于是
+\begin{equation}
+  [\mathbf{k}]_\times=\begin{bmatrix}0&-1&0\\1&0&0\\0&0&0\end{bmatrix},
+  \qquad
+  [\mathbf{k}]_\times^2=\begin{bmatrix}-1&0&0\\0&-1&0\\0&0&0\end{bmatrix}.
+\end{equation}
+代入式~\eqref{p1:eq-rodrigues}，$\sin90^\circ=1$，$1-\cos90^\circ=1$：
+\begin{equation}
+  R = \begin{bmatrix}1&0&0\\0&1&0\\0&0&1\end{bmatrix}
+  +\begin{bmatrix}0&-1&0\\1&0&0\\0&0&0\end{bmatrix}
+  +\begin{bmatrix}-1&0&0\\0&-1&0\\0&0&0\end{bmatrix}
+  =\begin{bmatrix}0&-1&0\\1&0&0\\0&0&1\end{bmatrix},
+\end{equation}
+和前面欧拉角例子里的 $R_z(90^\circ)$ 完全一致。再检查三个基向量：$R\mathbf{e}_1=(0,1,0)$（$x$ 转到 $y$），$R\mathbf{e}_2=(-1,0,0)$（$y$ 转到 $-x$），$R\mathbf{e}_3=(0,0,1)$（轴上的向量不动）——都符合“绕 $z$ 轴逆时针转 $90^\circ$”。
+
+再看一个斜轴：$\mathbf{k}=(1,1,0)^\top/\sqrt2$，转 $60^\circ$。代公式算出来是
+\begin{equation}
+  R=\begin{bmatrix}
+    0.75 & 0.25 & 0.6123724\\
+    0.25 & 0.75 & -0.6123724\\
+    -0.6123724 & 0.6123724 & 0.5
+  \end{bmatrix}.
+\end{equation}
+验证“轴不动”：$R\mathbf{k}=\mathbf{k}$，按第一列和第一行手算，第一分量为 $0.75\times0.7071068+0.25\times0.7071068=0.7071068$，第二分量相同，第三分量为 $-0.6123724\times0.7071068+0.6123724\times0.7071068=0$，确实是 $\mathbf{k}$。再验证长度：$R\mathbf{e}_3=(0.6123724,-0.6123724,0.5)$，长度平方 $=0.375+0.375+0.25=1$，没毛病。
+\end{remark}
+
+\subsubsection{位姿 = 旋转 + 平移，共 6 个自由度}
+
+最后把“朝向”和“位置”合起来。一个刚体在三维空间中的\textbf{位姿}（pose）用一对 $(R,\mathbf{t})$ 描述：
+\begin{equation}\label{p1:eq-pose}
+  \mathbf{q} = R\,\mathbf{p}+\mathbf{t},
+\end{equation}
+其中 $\mathbf{p}$ 是点在物体坐标系（比如标签坐标系）里的坐标，$\mathbf{q}$ 是同一个点在相机坐标系里的坐标。$R$ 管“朝向”，$\mathbf{t}$ 管“位置”。数一数自由度：$R$ 有 $3$ 个，$\mathbf{t}$ 有 $3$ 个，一共 \textbf{$6$ 个自由度}。
+
+这个 $6$ 在第三部分会变成一个具体的数字：四个角点给出 $4\times2=8$ 个像素方程，未知数是 $6$ 个位姿参数，$8>6$，所以是超定问题。有意思的是，方程“多”并不等于“一定钉得死”：由于透视本身会随距离变弱，某些观察条件下这 8 个方程几乎无法区分两个不同的位姿。第三部分会严格证明“在精确的透视数据下，位姿其实是唯一的”，第四部分再解释“把标签推远、让透视变弱之后，为什么会出现两个几乎一样好的解”。
+
+还有一点值得提前埋下伏笔：$R$ 和 $\mathbf{t}$ 在图像里并不是“各管各的”。比如相机离标签远一点（$t_z$ 变大）和相机换个角度斜着看（$R$ 变化），都可能让标签在图像上变小、变扁；某些组合的 $(\Delta R,\Delta\mathbf{t})$ 在图像上产生的变化几乎一样。这种“参数之间互相冒充”的现象，第四部分会用雅可比矩阵的语言精确描述。你现在只需要记住：\emph{旋转和平移是两组不同的参数，但它们在图像观测里会纠缠在一起}。
+
+\subsection{齐次坐标：把平移也写成矩阵乘法}\label{p1:hom}
+
+现在解决一个很实际的问题。我们已经会写旋转 $\mathbf{p}'=R\mathbf{p}$ 了，但式~\eqref{p1:eq-pose} 里的平移 $\mathbf{p}'=R\mathbf{p}+\mathbf{t}$ 多了一个加法，这让“连续做两次变换”变得麻烦：
+\begin{equation}
+  \mathbf{p}'' = R_2(R_1\mathbf{p}+\mathbf{t}_1)+\mathbf{t}_2 = (R_2R_1)\mathbf{p} + (R_2\mathbf{t}_1+\mathbf{t}_2).
+\end{equation}
+虽然能算，但每次都要单独记住“旋转部分怎么合、平移部分怎么合”，而且求逆也要单独推。更根本的问题是：\emph{平移根本不能写成 $3\times3$ 矩阵乘法}。证明只用一行：矩阵乘法总是把零向量映到零（对任意矩阵 $M$，$M\mathbf{0}=\mathbf{0}$），但平移把原点搬到 $\mathbf{t}$：
+\begin{equation}
+  \mathbf{0}\mapsto \mathbf{t}\neq\mathbf{0}.
+\end{equation}
+所以任何 $3\times3$ 矩阵都做不到“平移”。（换个说法，平移不是线性映射而是仿射映射：它不满足 $T(\alpha\mathbf{p})=\alpha T(\mathbf{p})$。）
+
+\textbf{解决办法：升一维。} 既然 $3$ 维不够用，那就用 $4$ 维。把三维点 $\mathbf{p}=(X,Y,Z)^\top$ 补上一个 $1$，写成 $(X,Y,Z,1)^\top$，然后构造 $4\times4$ 矩阵
+\begin{equation}\label{p1:eq-hom4}
+  T=\begin{bmatrix}
+    R & \mathbf{t}\\
+    \mathbf{0}^\top & 1
+  \end{bmatrix}
+  =
+  \begin{bmatrix}
+    r_{11}&r_{12}&r_{13}&t_1\\
+    r_{21}&r_{22}&r_{23}&t_2\\
+    r_{31}&r_{32}&r_{33}&t_3\\
+    0&0&0&1
+  \end{bmatrix}.
+\end{equation}
+用它去乘齐次点：
+\begin{equation}\label{p1:eq-hom4-mul}
+  \begin{bmatrix}\mathbf{p}'\\1\end{bmatrix}
+  =
+  \begin{bmatrix}
+    R & \mathbf{t}\\
+    \mathbf{0}^\top & 1
+  \end{bmatrix}
+  \begin{bmatrix}\mathbf{p}\\1\end{bmatrix}
+  =
+  \begin{bmatrix}R\mathbf{p}+\mathbf{t}\\1\end{bmatrix}.
+\end{equation}
+看看这个乘法是怎么展开的：前三个分量是 $R$ 的前三行点乘 $(X,Y,Z,1)$，得到 $(R\mathbf{p})_i+t_i$；第四个分量是 $(0,0,0,1)$ 点乘 $(X,Y,Z,1)$，得到 $1$。所以矩阵乘法的结果，第四个分量仍然是 $1$，前三个分量正好是 $R\mathbf{p}+\mathbf{t}$。\textbf{这个式子在说什么？} 我们只是给点加了一个“占位”的 $1$，就凭空把“仿射变换”变成了“线性变换”（矩阵乘法），代价是空间从三维升到了四维。这个“加一维”的操作叫\textbf{齐次坐标}。
+
+\begin{remark}[齐次坐标的数值例子]
+先看二维，这样一眼能看全。设 $R=R_z(90^\circ)=\begin{bmatrix}0&-1\\1&0\end{bmatrix}$，$\mathbf{t}=(2,0)^\top$，点 $\mathbf{p}=(1,2)^\top$。直接代入：
+\begin{equation}
+  R\mathbf{p}+\mathbf{t} = \begin{bmatrix}0&-1\\1&0\end{bmatrix}\begin{bmatrix}1\\2\end{bmatrix}+\begin{bmatrix}2\\0\end{bmatrix}
+  = \begin{bmatrix}-2\\1\end{bmatrix}+\begin{bmatrix}2\\0\end{bmatrix}=\begin{bmatrix}0\\1\end{bmatrix}.
+\end{equation}
+用齐次矩阵做同样的计算：
+\begin{equation}
+  T=\begin{bmatrix}0&-1&2\\1&0&0\\0&0&1\end{bmatrix},
+  \qquad
+  T\begin{bmatrix}1\\2\\1\end{bmatrix}
+  =\begin{bmatrix}0\times1+(-1)\times2+2\times1\\1\times1+0\times2+0\times1\\0+0+1\end{bmatrix}
+  =\begin{bmatrix}0\\1\\1\end{bmatrix}.
+\end{equation}
+前两个分量就是 $(0,1)$，和直接算的一致，第三个分量是 $1$。
+
+再看三维。设 $R=R_z(90^\circ)$，$\mathbf{t}=(1,2,3)^\top$，$\mathbf{p}=(1,1,1)^\top$。直接算：
+\begin{equation}
+  R\mathbf{p}+\mathbf{t}=(-1,1,1)^\top+(1,2,3)^\top=(0,3,4)^\top .
+\end{equation}
+齐次矩阵是
+\begin{equation}
+  T=\begin{bmatrix}
+    0&-1&0&1\\
+    1&0&0&2\\
+    0&0&1&3\\
+    0&0&0&1
+  \end{bmatrix},
+  \qquad
+  T\begin{bmatrix}1\\1\\1\\1\end{bmatrix}
+  =\begin{bmatrix}
+    0-1+0+1\\
+    1+0+0+2\\
+    0+0+1+3\\
+    1
+  \end{bmatrix}
+  =\begin{bmatrix}0\\3\\4\\1\end{bmatrix},
+\end{equation}
+同样吻合。整段计算里唯一“不自然”的地方就是我们给点补了一个 $1$——但正是这个 $1$ 让所有变换都变成了矩阵乘法。
+\end{remark}
+
+齐次坐标还带来两个好用的概念，这里先简单说，后面第二部分会用到：
+
+\begin{itemize}
+  \item \textbf{点是 $(x,y,z,1)$，方向是 $(x,y,z,0)$。} 为什么要区分？因为方向不应该被平移。验证一下：$T(\mathbf{v},0)^\top=(R\mathbf{v},0)^\top$，平移分量 $\mathbf{t}$ 完全没有出现——这符合直觉，一个方向不会因为你站得远一点就变。
+  \item \textbf{齐次坐标相差一个非零倍数表示同一个点。} 例如 $(X,Y,Z,1)$ 与 $(2X,2Y,2Z,2)$ 表示的是同一个点。更一般地，对任意 $\lambda\neq0$，都有
+  \begin{equation}
+    (X,Y,Z,W)\ \sim\ (\lambda X,\lambda Y,\lambda Z,\lambda W),
+  \end{equation}
+  真正有用的是比值，最后要除以 $W$ 归一化。当 $W=0$ 时“除不了”，这个点被解释为\textbf{无穷远点}——只表示一个方向。投影几何里“平行线交于无穷远点”说的就是这个：两条平行线方向相同，它们在无穷远处“相交”于同一个方向点。本文不需要深入学习射影几何，你只要接受“$W=0$ 代表方向、$W\neq0$ 代表点”这个实用约定就够了。
+\end{itemize}
+
+最后回到相机：相机把一个三维点变成二维像素，如果都用齐次坐标写，就是
+\begin{equation}\label{p1:eq-34}
+  \begin{bmatrix}u\\v\\1\end{bmatrix}
+  \;\sim\;
+  P\begin{bmatrix}X\\Y\\Z\\1\end{bmatrix},
+  \qquad
+  P\in\R^{3\times4}.
+\end{equation}
+这里的 $P$ 是一个 $3\times4$ 矩阵，$\sim$ 表示“相差一个非零倍数”（因为 $(u,v,1)$ 也是齐次坐标，见上一段）。它是一个“把 $4$ 维齐次点压成 $3$ 维齐次像素”的线性映射。
+
+\textbf{这个式子在说什么？} 注意 $P$ 只有 $3$ 行 $4$ 列，\emph{不可逆}。一个不可逆的映射必然“丢信息”：不同的三维点可能映射到同一个像素。这丢掉的是什么？就是本节下一小节的主题——深度。第二部分会给出 $P=K[R\,|\,\mathbf{t}]$ 的具体形式，那是整份讲义最核心的一个公式。
+
+\subsection{秩与零空间：投影到底丢掉了什么}\label{p1:rank}
+
+上一节说 $3\times4$ 的投影矩阵不可逆、会丢信息。这一节把这个“丢”讲精确。先给定义：
+
+\begin{definition}[秩与零空间]\label{p1:def-rank}
+对矩阵 $A\in\R^{m\times n}$：
+\begin{itemize}
+  \item $A$ 的\textbf{秩} $\operatorname{rank}(A)$ 是它列向量张成的空间的维数，直观说就是“经过这个映射之后，输出还剩几个独立方向”；
+  \item $A$ 的\textbf{零空间} $\operatorname{null}(A)=\{\mathbf{x}\in\R^n: A\mathbf{x}=\mathbf{0}\}$，就是“被映射压成零”的所有方向。
+\end{itemize}
+两者满足\textbf{秩–零化度定理}：$\operatorname{rank}(A)+\dim\operatorname{null}(A)=n$。
+\end{definition}
+
+\textbf{这个定义在说什么？} 一个线性映射就像一个“压扁机”：输入的 $n$ 维空间被压到输出空间里的一个 $\operatorname{rank}(A)$ 维子空间；被完全压没的那些方向（压成零向量）组成零空间。压没了几维，输出就少了几维。
+
+现在考虑最关心的问题：\emph{一个像素方程，到底给了几个约束？}
+
+假设相机内参已知（焦距 $f$、主点已经知道，第二部分会讲），一个像素 $(u,v)$ 对应的两个归一化坐标是
+\begin{equation}
+  x=\frac{u-c_x}{f}, \qquad y=\frac{v-c_y}{f}.
+\end{equation}
+它告诉我们的信息是：这个点在相机系里的坐标 $(X,Y,Z)$ 满足
+\begin{equation}
+  \frac{X}{Z}=x, \qquad \frac{Y}{Z}=y,
+\end{equation}
+也就是两个线性方程（把分母乘过去）：
+\begin{equation}\label{p1:eq-2eq}
+  X-xZ=0, \qquad Y-yZ=0,
+\end{equation}
+而未知数是 $X,Y,Z$ 三个。写成矩阵：
+\begin{equation}\label{p1:eq-pixelmat}
+  \underbrace{\begin{bmatrix}
+    f & 0 & c_x-u\\
+    0 & f & c_y-v
+  \end{bmatrix}}_{2\times3}
+  \begin{bmatrix}X\\Y\\Z\end{bmatrix}
+  =\begin{bmatrix}0\\0\end{bmatrix}.
+\end{equation}
+这是一个 $2\times3$ 的齐次方程。$2$ 个方程、$3$ 个未知数，所以解不是唯一的——它是一条直线。这条直线的方向就是零空间方向。
+
+我们直接把零空间求出来。猜一个向量
+\begin{equation}\label{p1:eq-raydir}
+  \mathbf{d}=\begin{bmatrix}
+    (u-c_x)/f\\[2pt]
+    (v-c_y)/f\\[2pt]
+    1
+  \end{bmatrix}
+  =\begin{bmatrix}x\\y\\1\end{bmatrix},
+\end{equation}
+代进式~\eqref{p1:eq-pixelmat} 的第一行：
+\begin{equation}
+  f\cdot x + 0\cdot y + (c_x-u)\cdot1 = f\cdot\frac{u-c_x}{f}+(c_x-u) = (u-c_x)+(c_x-u)=0,
+\end{equation}
+第二行同理也是 $0$。所以 $\mathbf{d}$ 确实在零空间里；而式~\eqref{p1:eq-pixelmat} 的秩是 $2$（两行显然不成比例），所以零空间是一维的，整条解就是
+\begin{equation}\label{p1:eq-ray}
+  \begin{bmatrix}X\\Y\\Z\end{bmatrix} = \lambda\,\mathbf{d} = \lambda\begin{bmatrix}x\\y\\1\end{bmatrix},
+  \qquad \lambda\in\R .
+\end{equation}
+
+\textbf{这个式子在说什么？} 一个像素不告诉你“点在哪里”，只告诉你“点在哪条射线上”。这条射线从相机中心出发，方向 $\mathbf{d}$ 由像素位置决定；$\lambda$ 是“沿射线走了多远”，也就是深度。再回头看式~\eqref{p1:eq-ray}，$\lambda$ 恰好等于 $Z$（因为 $\mathbf{d}$ 的第三分量是 $1$），所以“深度未知”不是玄学，就是“这条射线上 $\lambda$ 自由”这一句大白话。
+
+\begin{remark}[射线与深度的数值例子]
+取统一设定：$f=800$ 像素，主点 $(c_x,c_y)=(320,240)$。像素 $(u,v)=(400,300)$。先算归一化坐标：
+\begin{equation}
+  x=\frac{400-320}{800}=\frac{80}{800}=0.1,
+  \qquad
+  y=\frac{300-240}{800}=\frac{60}{800}=0.075 .
+\end{equation}
+于是射线方向是 $\mathbf{d}=(0.1,0.075,1)^\top$。取 $\lambda=0.5$ 得点 $(0.05,0.0375,0.5)$，取 $\lambda=1$ 得点 $(0.1,0.075,1)$。两点显然不同，但投影回去的结果一样：
+\begin{align}
+  \lambda=0.5:\quad & u=800\times\frac{0.05}{0.5}+320=80+320=400, \nonumber\\
+  & v=800\times\frac{0.0375}{0.5}+240=60+240=300;\\
+  \lambda=1:\quad & u=800\times\frac{0.1}{1}+320=80+320=400, \nonumber\\
+  & v=800\times\frac{0.075}{1}+240=60+240=300 .
+\end{align}
+两个点给出同一个像素 $(400,300)$。这就是“深度不可观测”的最直接证据：只凭一个像素，无论 $\lambda$ 取多少，投影像素都不变。
+
+那么，要确定 $\lambda$ 需要什么？需要\emph{额外的信息}。比如本项目里，我们已经知道这四个点在一个\emph{已知尺寸}的标签平面上——这条“点必须在平面上”的约束，就提供了丢失的那一维信息。第三部分会把这件事写成方程。
+\end{remark}
+
+最后还有一个与投影矩阵 $P$ 本身有关的零空间事实，虽然这里只提一句，但它在第四部分的几何直观里很有用：$3\times4$ 的投影矩阵 $P$ 的零空间是一维的，那个方向就是\textbf{相机中心}（记作 $\mathbf{C}$，齐次形式 $(\mathbf{C},1)$）。因为相机中心自己“投影”不出任何像素——它就在光心上。用公式写，$P(\mathbf{C},1)^\top=\mathbf{0}$，这和“相机中心位于所有射线交点上”是同一件事。第二部分会给出 $\mathbf{C}$ 的表达式。
+
+\subsection{超定方程与最小二乘：没有精确解时怎么办}\label{p1:ls}
+
+现在把前一节的话说透。假设我们有 $m$ 个方程、$n$ 个未知数，且 $m>n$（方程比未知数多）。这种方程组叫\textbf{超定}（overdetermined）方程组。它通常\emph{没有}精确解：
+
+\begin{center}
+\textbf{超定方程之所以无解，是因为数据“太多太杂”，超出了模型能同时满足的范围。}
+\end{center}
+
+在相机问题里，超定是常态：四个角点给 $4\times2=8$ 个像素方程，位姿只有 $6$ 个未知数，$8>6$；再加上像素有噪声，这 $8$ 个方程几乎不可能被 $6$ 个数同时满足。所以我们必须换一个问法：\emph{如果找不到精确解，那就找一个“让所有方程总误差最小”的解}。
+
+先把几何图像建立起来。方程 $A\mathbf{x}=\mathbf{b}$ 有解，等价于 $\mathbf{b}$ 落在 $A$ 的列空间里（因为 $A\mathbf{x}$ 能表示的一切，就是 $A$ 各列的线性组合）。超定时 $\mathbf{b}$ 在列空间外面，我们退而求其次：在列空间里找离 $\mathbf{b}$ 最近的那个点 $A\hat{\mathbf{x}}$，拿它对应的 $\hat{\mathbf{x}}$ 当近似解。这就是\textbf{最小二乘}（least squares）：
+
+\begin{equation}\label{p1:eq-ls-cost}
+  \hat{\mathbf{x}} = \arg\min_{\mathbf{x}} \norm{A\mathbf{x}-\mathbf{b}}^2 .
+\end{equation}
+
+\textbf{这个式子在说什么？} 把误差的平方和当成“代价”，让代价最小的 $\mathbf{x}$ 就是答案。为什么用平方而不用绝对值？因为平方可导、好算，而且平方和最小和“残差向量与列空间垂直”是等价的（下面马上会推）。
+
+从几何上看，离 $\mathbf{b}$ 最近的那个点，就是从 $\mathbf{b}$ 向列空间作\textbf{垂线}得到的垂足；而残差 $\mathbf{r}=A\hat{\mathbf{x}}-\mathbf{b}$ 与该空间中的每个方向都垂直。这个“垂足”的直觉，在第~\ref{p1:inner} 节算投影时已经出现过一次；最小二乘不过是把同样的事搬到高维。
+
+下面把代数推导写完整。展开代价函数：
+\begin{align}
+  f(\mathbf{x}) &= \norm{A\mathbf{x}-\mathbf{b}}^2
+  = (A\mathbf{x}-\mathbf{b})^\top(A\mathbf{x}-\mathbf{b}) \nonumber\\
+  &= \mathbf{x}^\top A^\top A\,\mathbf{x}
+   - \mathbf{x}^\top A^\top\mathbf{b}
+   - \mathbf{b}^\top A\,\mathbf{x}
+   + \mathbf{b}^\top\mathbf{b} \nonumber\\
+  &= \mathbf{x}^\top A^\top A\,\mathbf{x} - 2\,\mathbf{x}^\top A^\top\mathbf{b} + \mathbf{b}^\top\mathbf{b},
+\end{align}
+其中第三个等号把中间两项合并了（它们都是标量，且互为转置，所以相等）。对 $\mathbf{x}$ 求导并令其为零（这是多元二次函数，唯一极小值点就是驻点）：
+\begin{equation}
+  \nabla_{\mathbf{x}} f = 2A^\top A\,\mathbf{x} - 2A^\top\mathbf{b} = \mathbf{0}
+  \quad\Longrightarrow\quad
+  \boxed{\,A^\top A\,\hat{\mathbf{x}} = A^\top\mathbf{b}\,}
+\end{equation}
+这组方程叫\textbf{法方程}（normal equations）。只要 $A$ 的列线性无关，$A^\top A$ 就可逆，于是
+\begin{equation}\label{p1:eq-ls-sol}
+  \hat{\mathbf{x}} = (A^\top A)^{-1}A^\top\mathbf{b} .
+\end{equation}
+
+\textbf{这个式子在说什么？} 原来 $m\times n$ 的、无解的方程，被变成了 $n\times n$ 的、有唯一解的方程——方程数从 $8$ 降到 $6$，但每个方程都是“把所有原始方程按列加权求和”得到的。矩阵 $(A^\top A)^{-1}A^\top$ 有一个名字叫 $A$ 的\textbf{伪逆}（pseudo-inverse），记作 $A^+$；当 $A$ 可逆时它退化成 $A^{-1}$，当 $A$ 不可逆（列相关）时需要用奇异值分解来定义，本文不深入，只要知道“秩亏时最小二乘解不唯一，要加约束”即可。
+
+\begin{remark}[最小二乘的数值例子：拟合一条直线]
+给三个点 $(0,1)$、$(1,2)$、$(2,4)$，想拟合直线 $y=ax+b$。把每个点代入：
+\begin{equation}
+  a\cdot0+b=1,\qquad a\cdot1+b=2,\qquad a\cdot2+b=4,
+\end{equation}
+设 $\mathbf{x}=(a,b)^\top$，写成矩阵：
+\begin{equation}
+  A=\begin{bmatrix}0&1\\1&1\\2&1\end{bmatrix},
+  \qquad
+  \mathbf{b}=\begin{bmatrix}1\\2\\4\end{bmatrix}.
+\end{equation}
+先算法方程左边和右边：
+\begin{align}
+  A^\top A &= \begin{bmatrix}0&1&2\\1&1&1\end{bmatrix}\begin{bmatrix}0&1\\1&1\\2&1\end{bmatrix}
+  = \begin{bmatrix}0+1+4 & 0+1+2\\0+1+2 & 1+1+1\end{bmatrix}
+  = \begin{bmatrix}5&3\\3&3\end{bmatrix},\\
+  A^\top\mathbf{b} &= \begin{bmatrix}0&1&2\\1&1&1\end{bmatrix}\begin{bmatrix}1\\2\\4\end{bmatrix}
+  = \begin{bmatrix}0+2+8\\1+2+4\end{bmatrix}
+  = \begin{bmatrix}10\\7\end{bmatrix}.
+\end{align}
+解 $A^\top A\,\mathbf{x}=A^\top\mathbf{b}$。这个 $2\times2$ 方程组可以手算：行列式 $=5\times3-3\times3=6$，逆矩阵
+\begin{equation}
+  (A^\top A)^{-1} = \frac16\begin{bmatrix}3&-3\\-3&5\end{bmatrix},
+\end{equation}
+所以
+\begin{equation}
+  \hat{\mathbf{x}} = \frac16\begin{bmatrix}3&-3\\-3&5\end{bmatrix}\begin{bmatrix}10\\7\end{bmatrix}
+  = \frac16\begin{bmatrix}30-21\\-30+35\end{bmatrix}
+  = \frac16\begin{bmatrix}9\\5\end{bmatrix}
+  = \begin{bmatrix}1.5\\0.8333\end{bmatrix}.
+\end{equation}
+也就是说，拟合出的直线是 $y=1.5x+0.8333$。检查一下残差（把 $\hat{\mathbf{x}}$ 代回原方程，看差多少）：
+\begin{align}
+  \text{第 1 个点：}& \quad 1.5\times0+0.8333=0.8333, & \text{残差 } 0.8333-1=-0.1667;\\
+  \text{第 2 个点：}& \quad 1.5\times1+0.8333=2.3333, & \text{残差 } 2.3333-2=0.3333;\\
+  \text{第 3 个点：}& \quad 1.5\times2+0.8333=3.8333, & \text{残差 } 3.8333-4=-0.1667 .
+\end{align}
+平方和是 $0.02778+0.11111+0.02778=0.16667$。注意这条直线\emph{一个点都没精确穿过}，但它是所有直线里“总误差最小”的那条。再验证法方程的几何含义：残差向量 $\mathbf{r}=(-0.1667,0.3333,-0.1667)^\top$ 应该与 $A$ 的每一列垂直：
+\begin{align}
+  A^\top\mathbf{r} &= \begin{bmatrix}0&1&2\\1&1&1\end{bmatrix}\begin{bmatrix}-0.1667\\0.3333\\-0.1667\end{bmatrix}
+  = \begin{bmatrix}-0+0.3333-0.3333\\-0.1667+0.3333-0.1667\end{bmatrix}
+  = \begin{bmatrix}0\\0\end{bmatrix},
+\end{align}
+确实为零（数值上是舍入误差量级）。这正是“垂足”的代数版本：残差与列空间正交。
+\end{remark}
+
+\begin{remark}[噪声下“最优解”不等于“真解”]
+这是本讲义一个非常关键的预告。设真实的直线是 $y=2x+1$，我们在 $x=0,1,2,3$ 处各测一次 $y$，测量值分别是 $1.1$、$2.9$、$5.2$、$6.8$（可以看成真值上各带了一点噪声：$+0.1,-0.1,+0.2,-0.2$）。用最小二乘拟合，得到
+\begin{equation}
+  A^\top A=\begin{bmatrix}14&6\\6&4\end{bmatrix},
+  \qquad
+  A^\top\mathbf{b}=\begin{bmatrix}33.7\\16\end{bmatrix},
+  \qquad
+  \hat{\mathbf{x}}=\begin{bmatrix}1.94\\1.09\end{bmatrix}.
+\end{equation}
+也就是说拟合结果是 $y=1.94x+1.09$，而真值是 $(a,b)=(2,1)$——两个参数都偏了。这不是算错了，而是\emph{噪声把最优解拉走了}。
+
+更值得注意的是：比较两套参数在这四个点上的残差平方和。真参数 $(2,1)$ 的残差是 $0.1,-0.1,+0.2,-0.2$，平方和 $=0.01+0.01+0.04+0.04=0.10$；最小二乘解的残差平方和只有 $0.082$。\textbf{最小二乘解在样本上的拟合比真参数还好。}
+
+\textbf{这个例子在说什么？} “让残差最小”这个准则本身并没有“找到真值”的功能，它只是“在给定样本上找最配合的模型”。样本带噪声时，更配合样本的参数恰恰会往噪声的方向偏。这一点在第四部分会变得致命：当我们面对的两个位姿候选解时，如果只用“哪个重投影误差小”来选，噪声完全可以让错误的那个解误差更小。到时候我们会需要更聪明的办法（比如利用多种信息、或者分析解的不确定性），而不是简单比误差。
+\end{remark}
+
+\subsection{一阶近似与雅可比矩阵：误差是怎么被放大的}\label{p1:jac}
+
+第四部分的核心问题是：\emph{像素上几个像素的噪声，会让位姿参数错多少？}要回答它，必须学会把非线性函数在一点附近“拉直”。这就是一阶近似。
+
+\subsubsection{一维：用切线代替曲线}
+
+一元函数 $f(x)$ 在 $x_0$ 附近的一阶泰勒展开是
+\begin{equation}\label{p1:eq-taylor1}
+  f(x_0+\delta) \approx f(x_0) + f'(x_0)\,\delta ,
+\end{equation}
+前提是 $\delta$ 足够小、$f$ 足够光滑。\textbf{这个式子在说什么？} 用 $x_0$ 处的切线代替曲线；$\delta$ 越小，曲线和切线靠得越近。
+
+\begin{remark}[一维数值例子]
+取 $f(x)=x^3$，$x_0=2$。则 $f(2)=8$，$f'(x)=3x^2$，$f'(2)=12$。假设我们测到 $f(x)=8.5$，想知道 $x$ 是多少。按式~\eqref{p1:eq-taylor1}：
+\begin{equation}
+  8.5 \approx 8+12\,\delta \quad\Longrightarrow\quad \delta\approx\frac{0.5}{12}=0.041667,
+\end{equation}
+所以 $x\approx2.041667$。真值是 $x=\sqrt[3]{8.5}=2.040828$，误差只有 $0.00084$。误差的来源是什么？二阶泰勒项：
+\begin{equation}
+  f(x_0+\delta)=f(x_0)+f'(x_0)\delta+\frac{f''(x_0)}{2}\delta^2+\cdots,
+\end{equation}
+其中 $f''(2)=6\times2=12$，所以二阶项是 $\frac{12}{2}\times0.041667^2=0.01042$，它对 $x$ 的修正量是 $0.01042/12=0.000868$，和实际误差 $0.00084$ 对得上。\textbf{这个例子的结论：} 一阶近似丢掉的误差是 $\delta^2$ 量级；当 $\delta$ 很小时，它准得惊人，而且“误差有多大”是可以估算出来的。
+\end{remark}
+
+\subsubsection{多元：雅可比矩阵}
+
+现实中的映射是多元的：位姿有 $6$ 个分量，像素有 $8$ 个分量。设
+\begin{equation}
+  \mathbf{y}=\mathbf{f}(\mathbf{x}),\qquad \mathbf{x}\in\R^n,\ \mathbf{y}\in\R^m .
+\end{equation}
+在 $\mathbf{x}_0$ 附近做一阶展开：
+\begin{equation}\label{p1:eq-taylorn}
+  \mathbf{f}(\mathbf{x}_0+\delta\mathbf{x}) \approx \mathbf{f}(\mathbf{x}_0) + J(\mathbf{x}_0)\,\delta\mathbf{x},
+\end{equation}
+其中 $J$ 是 $m\times n$ 的\textbf{雅可比矩阵}（Jacobian），它的第 $(i,j)$ 个元素是
+\begin{equation}\label{p1:eq-jacdef}
+  J_{ij} = \frac{\partial f_i}{\partial x_j}.
+\end{equation}
+
+\textbf{这个式子在说什么？} 和一元情形一模一样，只是“导数”从一个数变成了一个矩阵：$J$ 的第 $i$ 行回答“第 $i$ 个输出对各个输入有多敏感”，第 $j$ 列回答“第 $j$ 个输入一动，各个输出各自变多少”。用第~\ref{p1:mat} 节的行读法来看，$J$ 的每一行就是一个线性化后的测量方程。
+
+\begin{remark}[多元数值例子]
+取 $\mathbf{f}(x_1,x_2)=(x_1^2+x_2^2,\;x_1-x_2)^\top$，在 $(x_1,x_2)=(1,2)$ 处：
+\begin{equation}
+  J=\begin{bmatrix}
+    \dfrac{\partial f_1}{\partial x_1} & \dfrac{\partial f_1}{\partial x_2}\\[6pt]
+    \dfrac{\partial f_2}{\partial x_1} & \dfrac{\partial f_2}{\partial x_2}
+  \end{bmatrix}
+  =\begin{bmatrix}2x_1&2x_2\\1&-1\end{bmatrix}
+  =\begin{bmatrix}2&4\\1&-1\end{bmatrix}.
+\end{equation}
+假设观测到输出从 $(5,-1)$ 变成了 $(5.3,-0.9)$，即 $\delta\mathbf{y}=(0.3,0.1)^\top$，问输入大约变了多少。按一阶近似解 $J\,\delta\mathbf{x}=\delta\mathbf{y}$：
+\begin{equation}
+  \begin{cases}2\delta x_1+4\delta x_2=0.3\\ \delta x_1-\delta x_2=0.1\end{cases}
+  \quad\Longrightarrow\quad
+  \delta\mathbf{x}=\begin{bmatrix}0.116667\\0.016667\end{bmatrix},
+\end{equation}
+（由第二式 $\delta x_1=0.1+\delta x_2$，代入第一式得 $0.2+6\delta x_2=0.3$，所以 $\delta x_2=0.016667$，$\delta x_1=0.116667$。）验证近似质量：把 $\mathbf{x}=(1.116667,2.016667)$ 代入原函数，
+\begin{align}
+  f_1 &= 1.116667^2+2.016667^2=1.246945+4.066945=5.313889,\\
+  f_2 &= 1.116667-2.016667=-0.9 .
+\end{align}
+和线性预测 $(5.3,-0.9)$ 相比，第一分量差了 $0.0139$（二阶小量），第二分量是精确的（因为它本来就是线性的）。这个例子说明：\emph{一阶近似能把“观测的变化”反推成“参数的变化”，误差是变化量的平方量级}。
+\end{remark}
+
+\subsubsection{误差如何从观测传到参数}
+
+现在把上一节的最小二乘和这一节的一阶近似接起来——这就是第四部分最常用的公式。
+
+场景是：我们有一组观测 $\mathbf{y}$（比如 $8$ 个像素坐标），它由未知参数 $\mathbf{x}$（$6$ 个位姿参数）通过已知函数 $\mathbf{f}$ 产生：$\mathbf{y}=\mathbf{f}(\mathbf{x})$。真实参数未知，我们有一个估计值 $\mathbf{x}_0$，观测的真值是 $\mathbf{y}_*$。设
+\begin{equation}
+  \mathbf{y}_* = \mathbf{f}(\mathbf{x}_0+\delta\mathbf{x}) \approx \mathbf{f}(\mathbf{x}_0)+J\,\delta\mathbf{x},
+\end{equation}
+于是
+\begin{equation}
+  J\,\delta\mathbf{x} \approx \delta\mathbf{y} := \mathbf{y}_* - \mathbf{f}(\mathbf{x}_0),
+\end{equation}
+其中 $\delta\mathbf{y}$ 是“观测与当前模型预测之间的差”。注意 $J$ 是 $m\times n$ 的，而观测数 $m$ 通常大于参数数 $n$（比如 $8>6$），所以这又是一个超定方程：我们无法让每个方程都严格成立，只能求最小二乘解。直接套用式~\eqref{p1:eq-ls-sol}：
+\begin{equation}\label{p1:eq-dx}
+  \boxed{\,\delta\mathbf{x} \approx (J^\top J)^{-1}J^\top\,\delta\mathbf{y}\,}
+\end{equation}
+
+\textbf{这个式子在说什么？} 像素上的一点噪声 $\delta\mathbf{y}$，经过 $(J^\top J)^{-1}J^\top$ 这个“放大/缩小器”，变成参数上的误差 $\delta\mathbf{x}$。$J$ 描述“参数动一点，像素动多少”；它的逆（准确说是伪逆）描述“像素动一点，参数动多少”。第四部分所有关于“歧义”“病态”的讨论，本质上都是在研究这个放大器的“放大倍数”和“放大方向”。
+
+\begin{remark}[2 个参数、3 个观测的数值例子]
+设参数 $\mathbf{x}=(x_1,x_2)^\top$，三个观测对参数的敏感矩阵（雅可比）是
+\begin{equation}
+  J=\begin{bmatrix}1&1\\2&1\\1&2\end{bmatrix},
+\end{equation}
+观测相对当前模型的偏差是 $\delta\mathbf{y}=(0.1,-0.2,0.05)^\top$。按式~\eqref{p1:eq-dx} 逐步算：
+\begin{align}
+  J^\top J &= \begin{bmatrix}1&2&1\\1&1&2\end{bmatrix}\begin{bmatrix}1&1\\2&1\\1&2\end{bmatrix}
+  =\begin{bmatrix}1+4+1 & 1+2+2\\1+2+2 & 1+1+4\end{bmatrix}
+  =\begin{bmatrix}6&5\\5&6\end{bmatrix},\\
+  J^\top\delta\mathbf{y} &= \begin{bmatrix}1&2&1\\1&1&2\end{bmatrix}\begin{bmatrix}0.1\\-0.2\\0.05\end{bmatrix}
+  =\begin{bmatrix}0.1-0.4+0.05\\0.1-0.2+0.1\end{bmatrix}
+  =\begin{bmatrix}-0.25\\0\end{bmatrix},
+\end{align}
+$(J^\top J)^{-1}=\frac{1}{36-25}\begin{bmatrix}6&-5\\-5&6\end{bmatrix}=\frac{1}{11}\begin{bmatrix}6&-5\\-5&6\end{bmatrix}$，所以
+\begin{equation}
+  \delta\mathbf{x}=\frac{1}{11}\begin{bmatrix}6&-5\\-5&6\end{bmatrix}\begin{bmatrix}-0.25\\0\end{bmatrix}
+  =\frac{1}{11}\begin{bmatrix}-1.5\\1.25\end{bmatrix}
+  =\begin{bmatrix}-0.136364\\0.113636\end{bmatrix}.
+\end{equation}
+它的含义：观测偏差 $(0.1,-0.2,0.05)$ 被“翻译”成了参数偏差：第一个参数要减 $0.136$，第二个参数要加 $0.114$。而如果你把 $\delta\mathbf{x}$ 代回去，$J\,\delta\mathbf{x}$ 是 $(-0.0227,-0.1591,0.0909)^\top$，和 $\delta\mathbf{y}$ 不完全相等（超定方程本来就不该相等），但它是在最小二乘意义下最接近的。
+\end{remark}
+
+最后，把这个公式和“噪声有多大”联系起来。假设 $\delta\mathbf{y}$ 的每个分量都是独立同分布的高斯噪声，标准差为 $\sigma$，那么可以证明（利用线性变换的协方差传播）
+\begin{equation}\label{p1:eq-cov}
+  \operatorname{Cov}(\delta\mathbf{x}) = \sigma^2\,(J^\top J)^{-1}.
+\end{equation}
+上面那个例子里，取 $\sigma=0.5$，$(J^\top J)^{-1}=\frac{1}{11}\begin{bmatrix}6&-5\\-5&6\end{bmatrix}$，于是
+\begin{equation}
+  \operatorname{Cov}(\delta\mathbf{x})=0.25\times\frac{1}{11}\begin{bmatrix}6&-5\\-5&6\end{bmatrix}
+  =\begin{bmatrix}0.1364&-0.1136\\-0.1136&0.1364\end{bmatrix},
+\end{equation}
+两个参数的误差标准差都约为 $\sqrt{0.1364}=0.369$。
+
+\textbf{这个式子在说什么？} 参数的不确定度由两部分决定：噪声大小 $\sigma$ 和矩阵 $(J^\top J)^{-1}$。若 $J$ 的两列几乎线性相关（即“两种不同的参数变化在观测上几乎同效”），$J^\top J$ 就接近奇异，$(J^\top J)^{-1}$ 会有一个非常大的特征值——于是同样的噪声会在某个特定方向上把参数误差放大很多倍。这正是第四部分“病态”的数学定义：\emph{不是没有信息，而是信息集中在某些方向上，另一些方向几乎收不到约束}。第四部分会证明，单目看平面标签时，$J$ 恰好存在这样一个“几乎无约束”的方向，而当噪声把解推过某个临界点时，最小二乘解就会“跳”到另一个分支——这就是“噪声下的两个解”。
+
+\subsection{本部分小结：工具清单}\label{p1:summary}
+
+最后用一张表把这一部分的工具收个尾。表里每一行都对应后面某处的具体用途，读第二、三、四部分时不妨回头对照。
+
+\begin{table}[htbp]
+  \centering
+  \caption{第一部分工具与后续用途对照表}\label{p1:tab-summary}
+  \begin{tabular}{@{}p{0.20\linewidth}p{0.36\linewidth}p{0.36\linewidth}@{}}
+    \toprule
+    工具 & 一句话说明 & 后面用在哪里 \\
+    \midrule
+    向量与坐标 & 几何对象不变，换一组基坐标就变 & 世界系与相机系是同一空间的两组坐标 \\
+    矩阵是线性映射 & 列读法=轴的去向，行读法=测量方程 & 旋转矩阵按列理解；投影矩阵展开成方程 \\
+    内积与正交 & 投影、夹角；标准正交基下坐标即点积 & $R^\top R=I$、$R^{-1}=R^\top$ 的来源 \\
+    叉积 & 得法向量，模长即面积，可写成 $[\mathbf{a}]_\times$ & 标签平面法向；右手系检验；小角度旋转 \\
+    旋转矩阵五性质 & 保长、$\det=1$、逆即转置、复合封闭、$3$ 自由度 & 位姿中“朝向”的合法表示 \\
+    小角度近似 & $R\approx I+[\boldsymbol{\omega}]_\times$，$R\mathbf{p}\approx\mathbf{p}+\boldsymbol{\omega}\times\mathbf{p}$ & 第四部分雅可比与误差传播的核心工具 \\
+    旋转参数化 & 欧拉角、轴角/旋转向量、Rodrigues 公式 & 优化变量；参数化奇异点的来源 \\
+    位姿 & 旋转 $3$ 自由度 $+$ 平移 $3$ 自由度 $=6$ & 第三部分要解的未知数；第四部分“纠缠”的两组参数 \\
+    齐次坐标 & 加一维把平移变成乘法 & $4\times4$ 刚体变换、$3\times4$ 投影矩阵 $P$ \\
+    秩与零空间 & $2$ 个方程 $3$ 个未知数，解是一条射线 & 一个像素对应一条射线，深度不可观测 \\
+    最小二乘 & 无解时求垂足，法方程 $A^\top A\hat{\mathbf{x}}=A^\top\mathbf{b}$ & 第三部分用 $4$ 个角点解 $6$ 个参数；噪声下“最优解”未必是“真解” \\
+    雅可比与误差传播 & $\delta\mathbf{x}=(J^\top J)^{-1}J^\top\delta\mathbf{y}$，$\operatorname{Cov}=\sigma^2(J^\top J)^{-1}$ & 第四部分分析歧义、病态与噪声敏感性 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+从现在起你应该具备这些底气：看到一个几何量，能把它写成矩阵乘向量；看到矩阵，能分别按列和按行解释它；看到“无解”，知道可以用最小二乘求一个最接近的解；看到“噪声”，知道可以用雅可比把误差从观测端换算到参数端；看到“小角度”，知道可以放心地把它线性化。
+
+下一部分我们把这些工具接到相机上：先定义四个坐标系（世界系、相机系、归一化像平面、像素系），再推出针孔成像的相似三角形公式，然后用内参矩阵 $K$ 把物理量换算成像素，最后得到整份讲义的核心公式 $\mathbf{x}\sim K(R\mathbf{p}+\mathbf{t})$。有了它，第三部分就可以开始“用四个角点解位姿”的正题了。

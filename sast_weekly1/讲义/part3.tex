@@ -1,0 +1,401 @@
+\part{理想情形：没有噪声时，四个角点能确定位姿吗}
+\setcounter{section}{0}
+
+这一部分只讨论一个理想化的问题：标签的四个角点在图像上的像素位置完全准确，相机内参也完全准确，能不能从这四个像素唯一地确定标签相对相机的位姿（位置和朝向）？结论需要从问题的结构里一步一步推出来，而不是先假定。
+
+\section{问题、方程，以及求解前的性质判断}
+
+\subsection{已知量、未知量与测量值}
+
+标签是边长 $2L=5\,\mathrm{cm}$ 的正方形，取半边长 $L=0.025\,\mathrm{m}$。在标签自身的坐标系里，四个角点的坐标是固定且已知的（逆时针编号）：
+\begin{equation}\label{eq:corners}
+\vt p_1=\begin{pmatrix}-L\\ L\\0\end{pmatrix},\quad
+\vt p_2=\begin{pmatrix} L\\ L\\0\end{pmatrix},\quad
+\vt p_3=\begin{pmatrix} L\\-L\\0\end{pmatrix},\quad
+\vt p_4=\begin{pmatrix}-L\\-L\\0\end{pmatrix}
+\qquad (L=0.025\ \mathrm{m}).
+\end{equation}
+所有点的第三个坐标都是 $0$，因为标签是一个平面，它所在的平面就是标签坐标系的 $z=0$ 平面。
+
+相机已经标定好：焦距 $f=800$ 像素，主点 $(c_u,c_v)=(320,240)$，图像尺寸 $640\times 480$，暂不考虑畸变。要求的量是旋转矩阵 $R\in\SO{3}$ 和平移向量 $\vt t\in\R^3$，它们把标签坐标变换到相机坐标：
+\begin{equation}\label{eq:pose}
+\vt q_i = R\,\vt p_i+\vt t ,
+\end{equation}
+其中 $\vt q_i=(q_{x,i},q_{y,i},q_{z,i})^{\mathsf T}$ 是第 $i$ 个角点在相机坐标系里的坐标。$R$ 有 $3$ 个自由度，$\vt t$ 有 $3$ 个，合起来\textbf{$6$ 个未知数}。
+
+测量值是四个角点在图像上的像素坐标 $(u_i,v_i)$，四个点共 $4\times2=\textbf{8 个测量值}$。
+
+\subsection{把测量值和未知数联系起来的方程}
+
+针孔相机的投影关系是
+\begin{equation}\label{eq:pinhole}
+u_i=f\,\frac{q_{x,i}}{q_{z,i}}+c_u,\qquad
+v_i=f\,\frac{q_{y,i}}{q_{z,i}}+c_v .
+\end{equation}
+把式~\eqref{eq:pose} 代入，就得到 $8$ 个方程：
+\begin{equation}\label{eq:pnp-system}
+u_i=f\,\frac{\vt r_1^{\mathsf T}\vt p_i+t_x}{\vt r_3^{\mathsf T}\vt p_i+t_z},\qquad
+v_i=f\,\frac{\vt r_2^{\mathsf T}\vt p_i+t_y}{\vt r_3^{\mathsf T}\vt p_i+t_z},
+\qquad i=1,2,3,4,
+\end{equation}
+其中 $\vt r_1^{\mathsf T},\vt r_2^{\mathsf T},\vt r_3^{\mathsf T}$ 是 $R$ 的三行，$\vt t=(t_x,t_y,t_z)^{\mathsf T}$。这个问题的标准名字是 \textbf{PnP}（Perspective-n-Point）。
+
+\subsection{求解之前：先判断这是一个什么样的问题}
+
+在动手解之前，先回答几个关于"问题类型"的问题。这一步决定了应该用什么工具、以及该期待什么样的解。
+
+\paragraph{（1）方程个数多于未知数个数，是超定问题。}
+$8>6$。超定的意思是约束比未知数多；在测量完全准确的前提下，超定并不妨碍有解，只是说如果任意改动某一个测量值，就可能找不到严格满足所有方程的位姿。它同时提示：一旦测量有误差，方程组就会变得不相容，问题的性质也随之改变。
+
+\paragraph{（2）方程是非线性的。}
+未知数 $R,\vt t$ 出现在分母里（$q_z$ 里含有 $R$ 和 $\vt t$），所以不能直接用线性方程组的秩来判断解的唯一性。非线性方程组可能有一个解、多个离散解，也可能有一整族连续解，需要具体分析。
+
+\paragraph{（3）四个点共面，这提供了一个可以利用的消元结构。}
+把式~\eqref{eq:pose} 展开，因为 $\vt p_i=(x_i,y_i,0)^{\mathsf T}$：
+\begin{equation}\label{eq:plane-expand}
+\vt q_i
+=x_i\,\vt r_1+y_i\,\vt r_2+\vt t ,
+\end{equation}
+其中 $\vt r_1,\vt r_2$ 是 $R$ 的第 $1,2$ \textbf{列}（注意：这里是列，而式~\eqref{eq:pnp-system} 里的 $\vt r_j^{\mathsf T}$ 是行）。这个式子说明：四个相机坐标 $\vt q_i$ 并不是彼此独立的，它们全部落在"由 $\vt r_1,\vt r_2,\vt t$ 张成"的结构里。可以把 $\vt q_i$ 先当作中间量，把方程整理成一个关于 $9$ 个数的\textbf{线性}问题，再把旋转矩阵的正交约束作为最后一步。这就是下面要走的路线。
+
+\paragraph{（4）退化风险。}
+如果四个角点共线或重合，方程之间就不独立（例如共线时，垂直于该直线的方向没有任何约束），解会变成一族。正方形不共线，这个风险可以排除。但在实际系统里，标签被部分遮挡、角点检测错位都可能造成类似的退化。
+
+\paragraph{（5）预期。}
+综合以上：$8$ 个独立方程、$6$ 个未知数、方程非线性。合理的预期是解集是离散的、可能不止一个；到底是几个，要靠推导。求解的思路是：先把方程化成线性问题，再处理旋转矩阵的正交约束。
+
+\subsection{一个具体例子}
+
+取一个具体例子：标签中心在相机前方 $d=0.40\,\mathrm m$ 处，绕相机 $x$ 轴倾斜 $25^\circ$，即
+\begin{equation}\label{eq:example-pose}
+R=R_x(25^\circ)=
+\begin{pmatrix}
+1&0&0\\
+0&\cos25^\circ&-\sin25^\circ\\
+0&\sin25^\circ&\cos25^\circ
+\end{pmatrix},
+\qquad
+\vt t=(0,0,0.40)^{\mathsf T}.
+\end{equation}
+把四个角点投影到图像上，得到
+\begin{equation}\label{eq:example-pixels}
+(u_1,v_1)=(271.29,\ 284.15),\quad
+(u_2,v_2)=(368.71,\ 284.15),\quad
+(u_3,v_3)=(371.36,\ 193.46),\quad
+(u_4,v_4)=(268.64,\ 193.46),
+\end{equation}
+单位为像素。此时标签在图像上的宽度约为 $100$ 像素，深度方向上的差异（近的边和远的边）使上下两条边在图像上的长度并不相等：上边（远处）宽 $u_2-u_1\approx97.43$ 像素，下边（近处）宽 $u_3-u_4\approx102.71$ 像素，两侧各差约 $2.64$ 像素——这就是透视留下的痕迹。
+
+\section{第一步：把测量方程化成线性问题（单应矩阵）}
+
+\subsection{一个像素等价于一条射线}
+
+先把式~\eqref{eq:pinhole} 两边乘以 $q_{z,i}$：
+\begin{equation}\label{eq:linear-ray}
+f\,q_{x,i}-(u_i-c_u)\,q_{z,i}=0,
+\qquad
+f\,q_{y,i}-(v_i-c_v)\,q_{z,i}=0 .
+\end{equation}
+对固定的像素 $(u_i,v_i)$，这是关于 $\vt q_i$ 的两个\textbf{线性}方程，三个未知数。两个线性方程在三维空间里确定一个过原点的平面；两个这样的平面的交集是一条过原点的直线。也就是说：\textbf{一个像素点确定一条从相机光心出发的射线}，射线上每一点都投影到同一个像素（这正是"单张照片看不出深度"的代数表述）。
+
+四个角点给出四条射线，每条射线只确定一个方向、不定位深度。把四条射线和"刚体标签"这个条件合起来，才能定出位姿。
+
+\subsection{利用共面性消去四个相机坐标}
+
+把式~\eqref{eq:plane-expand} 代入式~\eqref{eq:pinhole}。为了写法统一，把像素齐次化，并把式~\eqref{eq:plane-expand} 写成一个矩阵乘法：
+\begin{equation}\label{eq:homography-map}
+\begin{pmatrix}u_i\\ v_i\\ 1\end{pmatrix}
+\;\sim\;
+K\,[\,\vt r_1\ \ \vt r_2\ \ \vt t\,]
+\begin{pmatrix}x_i\\ y_i\\ 1\end{pmatrix},
+\qquad
+K=\begin{pmatrix}f&0&c_u\\0&f&c_v\\0&0&1\end{pmatrix},
+\end{equation}
+其中符号 $\sim$ 表示"相差一个非零倍数"。令
+\begin{equation}\label{eq:H-def}
+H=K\,[\,\vt r_1\ \ \vt r_2\ \ \vt t\,],
+\end{equation}
+则式~\eqref{eq:homography-map} 变成
+\begin{equation}\label{eq:H-map}
+\begin{pmatrix}u_i\\ v_i\\ 1\end{pmatrix}\sim H\begin{pmatrix}x_i\\ y_i\\ 1\end{pmatrix}.
+\end{equation}
+这个 $3\times3$ 矩阵 $H$ 叫作\textbf{单应矩阵}：它把标签平面上的坐标 $(x_i,y_i)$ 映射到图像像素。$H$ 有 $9$ 个元素，但整体乘以任意非零常数后表示同一个映射，所以独立参数是 $9-1=8$ 个。
+
+每给一个角点，式~\eqref{eq:H-map} 的两个分量（第三个分量是自动满足的）提供 $2$ 个方程；四个角点提供 $8$ 个方程，正好对应 $8$ 个独立参数。把这 $8$ 个方程写成齐次线性方程组：
+\begin{equation}\label{eq:linear-system}
+A\,\vt h=\vt 0,
+\qquad A\in\R^{8\times9},\quad \vt h=\mathrm{vec}(H),
+\end{equation}
+其中 $A$ 的每一行由 $(x_i,y_i,1)$ 和 $(u_i,v_i)$ 组合而成，这里不把它逐项展开，因为关键结论只依赖于它的规模。
+
+\subsection{判断这个线性系统：秩、零空间与尺度}
+
+式~\eqref{eq:linear-system} 是一个 $8$ 个方程、$9$ 个未知数的\textbf{齐次}线性方程组。它一定有零解（$\vt h=0$），但零解不代表任何位姿；我们要的是非零解。齐次方程组有非零解的条件是矩阵 $A$ 的秩小于 $9$。对于四个不共线的角点和真实的单应矩阵，$\mathrm{rank}(A)=8$，于是解空间（$A$ 的零空间）的维数是
+\begin{equation}\label{eq:nullspace}
+9-\mathrm{rank}(A)=9-8=1 .
+\end{equation}
+一维零空间意味着：所有非零解都是同一个向量 $\vt h_0$ 的倍数。回到矩阵 $H$，这正是"$H$ 只确定到一个全局尺度"的另一种说法。
+
+所以第一步的结论是：\textbf{单应矩阵可以从四个角点的像素线性地解出来，解在相差一个尺度的意义下唯一。}这一步没有用到任何非线性优化，也没有出现多解；多解要到最后处理旋转矩阵的正交约束时才会出现。
+
+\paragraph{退化情形。}如果四个点共线，$A$ 的秩会小于 $8$，零空间维数大于 $1$，$H$ 就不能唯一确定。正方形不共线，因此不考虑这种情形，但实际中标签被遮挡时会出现类似问题。
+
+\subsection{用具体例子验证}
+
+用式~\eqref{eq:example-pose}、\eqref{eq:example-pixels} 给出的位姿和像素构造 $8\times9$ 矩阵并求零空间，得到（归一化到第一个元素为 $800$）：
+\begin{equation}\label{eq:example-H}
+H=
+\begin{pmatrix}
+800.000 & 135.238 & 128.000\\
+0.000 & 826.475 & 96.000\\
+0.000 & 0.422618 & 0.400000
+\end{pmatrix}.
+\end{equation}
+把第一个角点 $(x_1,y_1)=(-0.025,0.025)$ 代入式~\eqref{eq:H-map}：$H\,(-0.025,0.025,1)^{\mathsf T}$ 的三个分量是 $(800\times(-0.025)+135.238\times0.025+128,\ 826.475\times0.025+96,\ 0.422618\times0.025+0.4)$，前两个除第三个，得到 $(271.29,284.15)$，与式~\eqref{eq:example-pixels} 一致。这说明上面的线性化没有引入任何近似（在理想数据下）。
+
+\section{第二步：从单应矩阵恢复位姿}
+
+\subsection{把位姿从 $H$ 里"取出来"}
+
+由式~\eqref{eq:H-def}，两边左乘 $K^{-1}$：
+\begin{equation}\label{eq:M-def}
+M=K^{-1}H=[\,\vt m_1\ \ \vt m_2\ \ \vt m_3\,]
+=\lambda\,[\,\vt r_1\ \ \vt r_2\ \ \vt t\,],
+\end{equation}
+其中 $\lambda\neq0$ 是尺度因子。展开写就是
+\begin{equation}\label{eq:columns}
+\vt m_1=\lambda\vt r_1,\qquad
+\vt m_2=\lambda\vt r_2,\qquad
+\vt m_3=\lambda\vt t .
+\end{equation}
+
+\subsection{先数未知数与约束}
+
+式~\eqref{eq:columns} 的未知量是 $\lambda$、$R$、$\vt t$。但实际上 $R$ 的前两列直接由 $\vt m_1,\vt m_2$ 除以 $\lambda$ 给出，第三列由叉积补出，$\vt t$ 由 $\vt m_3$ 除以 $\lambda$ 给出。所以真正待定的只有\textbf{一个标量 $\lambda$}。约束来自"$R$ 是旋转矩阵"：
+
+\begin{itemize}
+  \item 两个列向量必须是单位向量：$\norm{\vt r_1}=\norm{\vt r_2}=1$；
+  \item 两个列向量必须正交：$\vt r_1\cdot\vt r_2=0$；
+  \item 第三列取 $\vt r_3=\vt r_1\times\vt r_2$，自动保证行列式为 $+1$。
+\end{itemize}
+
+把 $|\vt r_1|=1$ 代入 $\vt m_1=\lambda\vt r_1$，立刻得到
+\begin{equation}\label{eq:lambda}
+\norm{\vt m_1}=\abs{\lambda}\norm{\vt r_1}=\abs{\lambda}.
+\end{equation}
+所以 $\lambda$ 的大小被确定，符号还剩两种可能。$|\vt r_2|=1$ 给出同样的结果；正交条件则是一个一致性检查（在精确数据下自动成立）。
+
+\subsection{符号的选择与唯一性}
+
+取正号 $\lambda=+\norm{\vt m_1}$，按上面的办法可以算出 $R$ 和 $\vt t$。取负号 $\lambda'=-\lambda$ 会得到
+\begin{equation}\label{eq:negative-solution}
+\vt r_1'=-\vt r_1,\quad
+\vt r_2'=-\vt r_2,\quad
+\vt r_3'=\vt r_1'\times\vt r_2'=\vt r_3,\quad
+\vt t'=-\vt t .
+\end{equation}
+这个解对应的相机坐标是
+\begin{equation}\label{eq:reflection}
+\vt q_i'=R'\vt p_i+\vt t'
+=-\bigl(x_i\vt r_1+y_i\vt r_2+\vt t\bigr)=-\vt q_i .
+\end{equation}
+它和真解的区别仅仅是\textbf{把整个标签关于相机光心做了点反射}：每个点都跑到光心的另一侧（$\vt q_i'$ 的第三个分量为负），投影公式对整体正负号不敏感，所以投影出来的像素完全一样，但物理上标签跑到了相机背后。
+
+真实的标签必须在相机前方（所有 $q_{z,i}>0$），因此负号解被排除。
+
+\begin{theorem}[精确透视下位姿的唯一性]\label{thm:unique}
+设四个角点不共线、内参已知、像素观测\textbf{没有噪声}。则在所有满足式~\eqref{eq:pnp-system} 且所有角点在相机前方的位姿中，只有\textbf{一个}。
+\end{theorem}
+\begin{proof}
+由四个角点解出单应矩阵 $H$（相差尺度）。$M=K^{-1}H$ 的列与位姿列向量相差同一个标量 $\lambda$，由单位长度条件得 $\abs{\lambda}=\norm{\vt m_1}=\norm{\vt m_2}$。$\lambda$ 的符号只有两种：正号给出一个位姿，负号给出它关于光心的点反射（式~\eqref{eq:reflection}），后者所有角点的深度为负。故只有一个物理可行的位姿。
+\end{proof}
+
+注意这个结论是刚刚推出来的，不是事先假定的。数方程时只能确定"$8>6$，解集可能是离散的"；唯一的确定性必须通过正交约束的具体结构得到。
+
+\subsection{用具体例子验证}
+
+对这个例子，用式~\eqref{eq:M-def} 从 $H$ 反解，得到 $\lambda=1$、$R=R_x(25^\circ)$、$\vt t=(0,0,0.40)^{\mathsf T}$，与设定完全一致（数值误差在机器精度量级）。
+
+\section{把透视减弱：另一个极限下的问题}
+
+\subsection{图像里"透视"的强度由什么决定}
+
+透视之所以能提供深度信息，靠的是同一个物体上不同点的深度差在图像上造成的差异。对边长为 $2L$、中心距离为 $d$、相对相机倾斜 $\theta$ 的标签，角点的深度最多相差约 $2L\sin\theta$。把这个深度差与平均深度相比，定义一个无量纲比值
+\begin{equation}\label{eq:epsilon}
+\varepsilon=\frac{L}{d}.
+\end{equation}
+它同时刻画了标签在图像上"有多小"：图像上标签的宽度为
+\begin{equation}\label{eq:image-width}
+\ell=\frac{2fL}{d}=2f\varepsilon\quad(\text{像素}).
+\end{equation}
+本文的参数下（$L=0.025\,\mathrm m$，$f=800$），从 $0.1\,\mathrm m$ 到 $1.2\,\mathrm m$ 的变化如下：
+
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+距离 $d$ & $\varepsilon=L/d$ & 图像宽度 $\ell$ (px) & 透视强弱 \\
+\midrule
+$0.10\,\mathrm m$ & $0.250$ & $400.0$ & 很强 \\
+$0.20\,\mathrm m$ & $0.125$ & $200.0$ & 强 \\
+$0.30\,\mathrm m$ & $0.083$ & $133.3$ & 中等 \\
+$0.50\,\mathrm m$ & $0.050$ & $80.0$ & 弱 \\
+$0.80\,\mathrm m$ & $0.031$ & $50.0$ & 很弱 \\
+$1.00\,\mathrm m$ & $0.025$ & $40.0$ & 很弱 \\
+$1.20\,\mathrm m$ & $0.021$ & $33.3$ & 接近正交投影 \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$\varepsilon$ 越小，透视越弱，图像里能用来分辨远近的信息就越少。为了看清"透视很弱时会发生什么"，我们考虑一个极限模型。
+
+\subsection{正交投影模型，以及它的性质}
+
+把式~\eqref{eq:pinhole} 的分母 $q_{z,i}$ 用常数 $d$ 代替（忽略标签范围内深度的变化），得到
+\begin{equation}\label{eq:orthographic}
+u_i=s\,(r_{11}x_i+r_{12}y_i+t_x)+c_u,\qquad
+v_i=s\,(r_{21}x_i+r_{22}y_i+t_y)+c_v,
+\qquad s=\frac{f}{d},
+\end{equation}
+其中 $r_{jk}$ 是 $R$ 的第 $j$ 行第 $k$ 列元素。这个模型叫\textbf{正交投影}（严格说是尺度已知的弱透视）。它和透视模型的区别只有一处：透视模型的分母随点变化，正交模型的分母是常数。
+
+在正交模型里，图像上只出现 $R$ 的左上角 $2\times2$ 块
+\begin{equation}\label{eq:B-block}
+B=\begin{pmatrix}r_{11}&r_{12}\\r_{21}&r_{22}\end{pmatrix}
+\end{equation}
+和平移的两个组合 $t_x,t_y$；$R$ 的第三列、甚至第三行都不出现。换一句话说，\textbf{正交投影完全看不见深度方向的信息}。
+
+\paragraph{求解之前先判断这个模型下的问题性质。}
+\begin{itemize}
+  \item 未知数：$R$ 的三个自由度、$\vt t$ 的三个自由度；但由于 $s=f/d$ 已知，$t_z$ 这一项根本不进入方程，而 $t_x,t_y$ 以 $s t_x,s t_y$ 的形式出现。所以真正被约束的是 $R$ 的 $3$ 个自由度与 $t_x,t_y$ 两个量，共 $5$ 个；$t_z$ 不受约束。
+  \item 方程数：$8$ 个（四个角点各两个）。$8>5$，是一个超定的、但（对精确数据）相容的问题。
+  \item 线性性：在 $B$ 的元素和 $s t_x,s t_y$ 这些量上，方程是\textbf{线性}的；非线性只来自最后"$B$ 必须能补全为旋转矩阵"这一约束。
+  \item 预期：先线性地定出 $B$，再解一个小型二次方程组。二次方程组可能有两个解——这一点需要具体算。
+\end{itemize}
+
+\subsection{求解：补全引理与两个候选旋转}
+
+给定 $B$，要求把 $R$ 补成完整的旋转矩阵。记 $R$ 的前两行为
+\begin{equation}\label{eq:row-form}
+\vt r_1=\begin{pmatrix}b_{11}\\ b_{12}\\ u\end{pmatrix},
+\qquad
+\vt r_2=\begin{pmatrix}b_{21}\\ b_{22}\\ v\end{pmatrix},
+\end{equation}
+其中 $u,v$ 是待补的第三个分量。$R$ 是旋转矩阵，等价于它的三行是标准正交的。对前两行写出三个条件：
+\begin{equation}\label{eq:three-constraints}
+b_{11}^2+b_{12}^2+u^2=1,
+\qquad
+b_{21}^2+b_{22}^2+v^2=1,
+\qquad
+b_{11}b_{21}+b_{12}b_{22}+uv=0 .
+\end{equation}
+令
+\begin{equation}\label{eq:alpha-beta}
+\alpha=\sqrt{1-b_{11}^2-b_{12}^2},\qquad
+\beta=b_{11}b_{21}+b_{12}b_{22}.
+\end{equation}
+第一式给出 $u=\pm\alpha$；第三式给出 $v=-\beta/u$；第二式是一个相容性条件（精确数据下自动成立）。于是 $u$ 的两个符号给出两组解：
+\begin{equation}\label{eq:two-completion}
+(u,v)=\Bigl(\alpha,-\frac{\beta}{\alpha}\Bigr)
+\quad\text{或}\quad
+(u,v)=\Bigl(-\alpha,\frac{\beta}{\alpha}\Bigr).
+\end{equation}
+
+\begin{theorem}[补全引理]\label{thm:completion}
+设 $B$ 来自某个真实旋转矩阵的左上 $2\times2$ 块。则能补成完整旋转矩阵的 $(u,v)$ 一般有\textbf{两组}，由式~\eqref{eq:two-completion} 给出；两组解只差把第三分量取相反数，第三行由 $\vt r_3=\vt r_1\times\vt r_2$ 唯一补出。当 $0<\abs{\vt b_1}<1$ 时两组解由该式给出；当 $\abs{\vt b_1}=1$ 时 $u=0$，$v=\pm\sqrt{1-\abs{\vt b_2}^2}$，仍为两组；只有在 $B$ 本身是正交矩阵（标签与像平面平行）时两组才合并为一组。
+\end{theorem}
+\begin{proof}
+把式~\eqref{eq:row-form} 代入标准正交条件即式~\eqref{eq:three-constraints}。第一式给出 $u=\pm\alpha$；第三式给出 $v=-\beta/u$；第二式在数据来自真实旋转时自动成立。对每个合法的 $(u,v)$，第三行由叉积唯一确定，且行列式为 $+1$。故两组解。
+\end{proof}
+
+\paragraph{一个具体例子。}取 $B$ 来自 $R_x(25^\circ)$：
+\begin{equation}\label{eq:B-example}
+B=\begin{pmatrix}1&0\\0&\cos25^\circ\end{pmatrix}
+=\begin{pmatrix}1&0\\0&0.9063\end{pmatrix}.
+\end{equation}
+这里 $b_{11}=1,b_{12}=0$，所以 $\alpha=0$，属于特殊分支：$u=0$。第二行给出 $b_{21}^2+b_{22}^2=0.9063^2=0.8214$，所以 $v=\pm\sqrt{1-0.8214}=\pm0.4226$。两个解对应的旋转矩阵是
+\begin{equation}\label{eq:two-rotations}
+R_1=R_x(25^\circ)=\begin{pmatrix}1&0&0\\0&0.9063&-0.4226\\0&0.4226&0.9063\end{pmatrix},
+\qquad
+R_2=R_x(-25^\circ)=\begin{pmatrix}1&0&0\\0&0.9063&0.4226\\0&-0.4226&0.9063\end{pmatrix}.
+\end{equation}
+用正交投影模型分别投影四个角点（取 $d=0.40\,\mathrm m$，$s=f/d=2000$）：
+\begin{equation}\label{eq:ortho-projections}
+u_i=2000\,x_i+320,\qquad
+v_i=2000\cos25^\circ\,y_i+240 .
+\end{equation}
+$R_1$ 和 $R_2$ 给出的 $v_i$ 完全相同（因为 $\cos(-25^\circ)=\cos25^\circ$），$u_i$ 本来就与倾斜角无关。两组投影逐点相等：
+\begin{equation}\label{eq:ortho-same}
+(u_1,v_1)=(270.0,285.3),\quad
+(u_2,v_2)=(370.0,285.3),\quad
+(u_3,v_3)=(370.0,194.7),\quad
+(u_4,v_4)=(270.0,194.7).
+\end{equation}
+
+\subsection{这个极限模型里深度不受约束}
+
+除了两个旋转之外，还要注意 $t_z$ 的地位：正交模型里 $t_z$ 完全不出现，因此\textbf{沿光轴方向的平移量不被这个模型约束}。在真实透视下，$t_z$ 会通过图像尺寸（尺度）间接体现，所以深度可以被估计，但精度较低；在正交极限里，这种间接体现也消失了。也就是说，深度方向本来就是弱信息的来源。
+
+\section{真实透视下，两个候选位姿相差多少}
+
+真实相机不是正交投影。对于真实透视数据，把透视近似成正交时得到的两个候选位姿都不能精确吻合图像，它们各自会留下重投影误差；而真实位姿的误差为零。两个候选位姿与图像之间的残差有多大？
+
+\subsection{量级估计}
+
+正交模型与透视模型的差别，来自分母中"深度的变化"被忽略了。标签上深度的变化约为
+\begin{equation}\label{eq:depth-variation}
+\Delta q_z\sim L\sin\theta ,
+\end{equation}
+相对平均深度为 $L\sin\theta/d=\varepsilon\sin\theta$。投影位置对这个相对变化的敏感程度与图像坐标本身有关，最大可造成约"图像半宽 $\times$ 相对深度变化"的像素误差：
+\begin{equation}\label{eq:residual-estimate}
+\text{残差}\sim\frac{\ell}{2}\cdot\varepsilon\sin\theta
+=\frac{fL}{d}\cdot\frac{L\sin\theta}{d}
+=\frac{fL^2\sin\theta}{d^2}.
+\end{equation}
+把与倾角有关的常数吸收进系数 $c(\theta)$，得到
+\begin{equation}\label{eq:second-error}
+G(d)\approx c(\theta)\,\frac{fL^2}{d^2}.
+\end{equation}
+在本文参数下 $fL^2=800\times0.025^2=0.5$。
+
+\subsection{实测}
+
+用 OpenCV 的 IPPE 求解器（它显式返回两个候选位姿）在无噪声数据上测量第二个候选位姿的重投影误差（定义为 8 个像素残差的均方根）。取倾斜角 $20^\circ$：
+
+\begin{center}
+\begin{tabular}{cccc}
+\toprule
+距离 $d$ & 第二个候选位姿的误差 $G$ (px) & $G\cdot d^2$ (px$\cdot$m$^2$) & $0.48\,fL^2/d^2$ (px) \\
+\midrule
+$0.20\,\mathrm m$ & $6.11$ & $0.244$ & $6.00$ \\
+$0.30\,\mathrm m$ & $2.70$ & $0.243$ & $2.67$ \\
+$0.50\,\mathrm m$ & $0.969$ & $0.242$ & $0.960$ \\
+$0.70\,\mathrm m$ & $0.494$ & $0.242$ & $0.490$ \\
+$1.00\,\mathrm m$ & $0.242$ & $0.242$ & $0.240$ \\
+$1.20\,\mathrm m$ & $0.168$ & $0.242$ & $0.167$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+$G\cdot d^2$ 几乎是一个常数 $0.242$，说明式~\eqref{eq:second-error} 的 $1/d^2$ 规律成立；在本参数下 $c(20^\circ)\approx0.48$（若写成 $c(\theta)fL^2/d^2$ 的形式，$c\approx0.48$），最后一个候选位姿的误差就是 $G\approx0.242/d^2$ 像素。
+
+\subsection{两个候选位姿的位置关系}
+
+两个候选位姿的位置几乎相同，姿态相差约 $2\theta$：在 $d=0.40\,\mathrm m$、倾斜 $25^\circ$ 的例子里，第一个候选的旋转向量是 $(25^\circ,0,0)$、平移 $(0,0,0.400)$；第二个候选的旋转向量是 $(-25^\circ,0,0)$、平移 $(0,-0.0012,0.399)$——位置只差约 $1.5$ 毫米，姿态差 $50^\circ$。图~\ref{fig:dual-candidates} 用侧视图画出了这两个候选位姿和同一组视线。
+
+\begin{center}
+\includegraphics[width=0.72\textwidth]{../apriltag-ipple-ambiguity/figures_5cm/fig1_dual_solution.png}
+\captionof{figure}{两个候选位姿（实线与虚线）与同一组视线：位置几乎相同，倾斜方向相反。这是"两个位姿都能解释同一张图像"的直观图像。}\label{fig:dual-candidates}
+\end{center}
+
+\section{本部分的推理回顾}
+
+把这一部分的推理链按顺序整理如下。
+
+\begin{enumerate}
+  \item 未知数 $6$ 个（$R$ 三个、$\vt t$ 三个），测量值 $8$ 个，方程非线性、四个点共面——这是问题结构的三条基本事实。
+  \item 一个像素等价于一条过光心的射线，射线上的点投影相同（式~\eqref{eq:linear-ray}）。这一步是线性的。
+  \item 利用四个点共面，把四个相机坐标用 $[\,\vt r_1\ \vt r_2\ \vt t\,]$ 表示，得到单应矩阵 $H=K[\,\vt r_1\ \vt r_2\ \vt t\,]$，以及一个 $8\times9$ 的齐次线性方程组。秩为 $8$ 时零空间一维，$H$ 在相差一个尺度的意义下唯一（式~\eqref{eq:nullspace}）。
+  \item 从 $H$ 恢复位姿时，真正待定的只是一个标量 $\lambda$；单位长度条件定出 $\abs{\lambda}$，符号由"角点在相机前方"排除负号解。于是精确透视下位姿唯一（定理~\ref{thm:unique}）。
+  \item 当 $L/d$ 很小时，正交投影是透视的良好近似。正交模型里图像只取决于旋转左上 $2\times2$ 块，补全引理给出两个候选旋转（定理~\ref{thm:completion}）。
+  \item 真实透视下，这两个候选位姿都不是精确解，但与图像的重投影误差约为 $G(d)\approx0.48\,fL^2/d^2$，在本参数下等于 $0.242/d^2$ 像素，随距离平方反比衰减。
+\end{enumerate}

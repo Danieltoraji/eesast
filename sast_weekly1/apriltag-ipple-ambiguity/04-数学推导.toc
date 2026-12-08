@@ -1,0 +1,15 @@
+\contentsline {section}{\numberline {1}记号与约定}{1}{section.1}%
+\contentsline {section}{\numberline {2}第一部分：数学基础}{2}{section.2}%
+\contentsline {subsection}{\numberline {2.1}向量、内积与正交}{2}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}叉积}{2}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}正交矩阵与旋转矩阵}{2}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}补全引理：旋转矩阵的分块补全}{2}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}齐次坐标与针孔投影}{3}{subsection.2.5}%
+\contentsline {subsection}{\numberline {2.6}最小二乘与高斯--牛顿}{4}{subsection.2.6}%
+\contentsline {section}{\numberline {3}第二部分：位姿估计的严格推导}{4}{section.3}%
+\contentsline {subsection}{\numberline {3.1}问题的形式化（PnP）}{4}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}平面约束与单应矩阵：唯一的全局候选}{4}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}弱透视极限：恰好两个位姿（离散“翻面”的严格形式）}{5}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}透视极限：误差地形的塌陷（连续“漂移”的严格形式）}{5}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}一阶旋转--平移代偿：定量命题}{6}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}结论分级与使用建议}{8}{subsection.3.6}%

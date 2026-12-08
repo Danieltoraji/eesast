@@ -1,0 +1,74 @@
+% !TEX program = xelatex
+% 编译：xelatex main.tex（两遍，生成目录）。需要 ctex 宏包与中文支持。
+\documentclass[11pt]{ctexart}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{xcolor}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,calc,positioning,decorations.pathreplacing}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage[colorlinks=true,linkcolor=blue!50!black,citecolor=blue!50!black,urlcolor=blue!50!black]{hyperref}
+
+\newtheorem{theorem}{定理}[part]
+\newtheorem{lemma}[theorem]{引理}
+\newtheorem{proposition}[theorem]{命题}
+\newtheorem{corollary}[theorem]{推论}
+\theoremstyle{definition}
+\newtheorem*{definition}{定义}
+\newtheorem*{assumption}{假设}
+\newtheorem*{example}{例}
+\theoremstyle{remark}
+\newtheorem*{remark}{注}
+
+\makeatletter
+\@addtoreset{section}{part}
+\@addtoreset{equation}{part}
+\@addtoreset{theorem}{part}
+\renewcommand{\thesection}{\arabic{part}.\arabic{section}}
+\renewcommand{\theequation}{\arabic{part}.\arabic{equation}}
+\renewcommand{\thetheorem}{\arabic{part}.\arabic{theorem}}
+\makeatother
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\lVert #1 \rVert}
+\newcommand{\abs}[1]{\lvert #1\rvert}
+\newcommand{\SO}[1]{\mathrm{SO}(#1)}
+\newcommand{\vt}[1]{\mathbf{#1}}
+\newcommand{\mb}[1]{\mathbf{#1}}
+\DeclareMathOperator*{\argmin}{arg\,min}
+
+\title{\textbf{单目相机看平面标签：\\从线性代数到噪声下的位姿歧义}\\[6pt]
+\large 一份写给``线性代数一般、但想真看懂''的同学的讲义}
+\author{电子科协 · 讲稿}
+\date{2026 年 11 月}
+
+\begin{document}
+\sloppy
+\setlength{\emergencystretch}{3em}
+\maketitle
+
+\begin{abstract}
+一块贴在场地上的 AprilTag，被一台单目相机拍到，为什么解出来的位姿会``翻面''，有时又会``乱飘''，甚至把机器人定位到场地之外？这篇文章想用一个非常朴素的问题把这件事从头讲清楚：\textbf{一张照片里，到底有多少信息可以用来确定位姿？}
+
+全文分四部分：第一部分补线性代数（只补后面要用的）；第二部分讲相机把三维点变成像素的过程（世界系、相机系、像素系）；第三部分在没有噪声的理想世界里推导清楚——透视投影下位姿其实是唯一的，只有把目标推远、把透视``关掉''之后，才会恰好冒出两个解；第四部分把角点噪声放进来，说明``两个解''和``一条平坦山谷''是怎么出现的、深度/旋转/平移为什么纠缠在一起、以及工程上怎么判断和补救。
+
+阅读建议：如果只想知道结论，读导读、每一部分末尾的``本部分要点''和第四部分第 5 节；如果想真看懂推导，按顺序读，公式旁边都写了人话解释。
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+\IfFileExists{part0.tex}{\input{part0.tex}}{}
+\IfFileExists{part1.tex}{\part{线性代数基础}\input{part1.tex}}{}
+\IfFileExists{part2.tex}{\part{相机基础}\input{part2.tex}}{}
+\IfFileExists{part3.tex}{\input{part3.tex}}{}
+\IfFileExists{part4.tex}{\input{part4.tex}}{}
+
+\appendix
+\IfFileExists{appendix.tex}{\input{appendix.tex}}{}
+
+\end{document}
