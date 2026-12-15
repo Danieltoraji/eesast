@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="860" viewBox="0 0 1600 860">
+<rect width="1600" height="860" fill="#ffffff"/>
+<defs>
+  <marker id="arrowGray" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#64748b"/></marker>
+  <marker id="arrowDark" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#334155"/></marker>
+</defs>
+<g font-family="Microsoft YaHei, Segoe UI, sans-serif" fill="#0f172a">
+  <text x="60" y="58" font-size="36" font-weight="700">归一化像平面：只记方向，不记远近</text>
+  <text x="60" y="96" font-size="24" fill="#64748b">x–z 截面（y–z 截面同理）</text>
+
+  <polygon points="200,590 880,590 880,335" fill="#3b82f6" fill-opacity="0.09"/>
+  <polygon points="200,590 370,590 370,526" fill="#f59e0b" fill-opacity="0.20"/>
+
+  <line x1="200" y1="590" x2="1085" y2="590" stroke="#334155" stroke-width="3" marker-end="url(#arrowDark)"/>
+  <line x1="200" y1="590" x2="200" y2="165" stroke="#334155" stroke-width="3" marker-end="url(#arrowDark)"/>
+  <text x="1090" y="606" font-size="30" font-style="italic">z</text>
+  <text x="184" y="156" font-size="30" font-style="italic">x</text>
+  <circle cx="200" cy="590" r="7" fill="#0f172a"/>
+  <text x="188" y="627" text-anchor="end" font-size="25">光心 O</text>
+
+  <line x1="370" y1="270" x2="370" y2="625" stroke="#16a34a" stroke-width="4" stroke-dasharray="13 9"/>
+  <text x="370" y="252" text-anchor="middle" font-size="26" font-weight="600" fill="#15803d">归一化像平面  z = 1</text>
+
+  <line x1="200" y1="590" x2="880" y2="335" stroke="#2563eb" stroke-width="5"/>
+  <circle cx="370" cy="526" r="10" fill="#d97706" stroke="#ffffff" stroke-width="3"/>
+  <circle cx="880" cy="335" r="11" fill="#1d4ed8" stroke="#ffffff" stroke-width="3"/>
+  <text x="392" y="550" font-size="27" fill="#92400e">Q = (x_n, 1)</text>
+  <text x="905" y="328" font-size="28" fill="#1e3a8a">P = (X_c, Z_c)</text>
+
+  <line x1="340" y1="590" x2="340" y2="526" stroke="#64748b" stroke-width="2.5" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)"/>
+  <text x="330" y="565" text-anchor="end" font-size="27" fill="#475569" font-style="italic">x_n</text>
+  <text x="894" y="475" font-size="27" fill="#475569" font-style="italic">X_c</text>
+
+  <line x1="200" y1="655" x2="370" y2="655" stroke="#64748b" stroke-width="2.5" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)"/>
+  <line x1="200" y1="650" x2="200" y2="660" stroke="#64748b" stroke-width="2.5"/>
+  <line x1="370" y1="650" x2="370" y2="660" stroke="#64748b" stroke-width="2.5"/>
+  <text x="285" y="645" text-anchor="middle" font-size="25" fill="#475569">1</text>
+  <line x1="200" y1="712" x2="880" y2="712" stroke="#64748b" stroke-width="2.5" marker-start="url(#arrowGray)" marker-end="url(#arrowGray)"/>
+  <line x1="200" y1="706" x2="200" y2="718" stroke="#64748b" stroke-width="2.5"/>
+  <line x1="880" y1="706" x2="880" y2="718" stroke="#64748b" stroke-width="2.5"/>
+  <text x="540" y="703" text-anchor="middle" font-size="25" fill="#475569" font-style="italic">Z_c</text>
+
+  <rect x="1010" y="112" width="530" height="170" rx="18" fill="#eff6ff" stroke="#bfdbfe" stroke-width="2"/>
+  <text x="1040" y="150" font-size="25" font-weight="600" fill="#1d4ed8">由相似三角形：</text>
+  <text x="1040" y="202" font-size="30" fill="#1e3a8a">x_n / 1 = X_c / Z_c</text>
+  <text x="1040" y="250" font-size="30" fill="#1e3a8a">⇒  x_n = X_c / Z_c</text>
+
+  <text x="60" y="810" font-size="26" fill="#334155">归一化之后只剩方向：沿原射线滑动，落点仍是同一个 (x_n, y_n)；深度丢在这一步。</text>
+</g>
+</svg>

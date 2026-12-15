@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="820" viewBox="0 0 1600 820">
+<rect width="1600" height="820" fill="#ffffff"/>
+<defs>
+  <marker id="arrowBlue" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
+  <marker id="arrowOrange" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#d97706"/></marker>
+</defs>
+<g font-family="Microsoft YaHei, Segoe UI, sans-serif" fill="#0f172a">
+  <text x="60" y="58" font-size="36" font-weight="700">从归一化横坐标 x_n 到像素列 u：乘 800，再加 320</text>
+  <text x="60" y="96" font-size="24" fill="#64748b">只画横向；纵向用 f_y、s_y 同理</text>
+
+  <text x="60" y="180" font-size="26" fill="#2563eb" font-weight="600">归一化横坐标 x_n</text>
+  <line x1="200" y1="240" x2="1220" y2="240" stroke="#2563eb" stroke-width="4" marker-end="url(#arrowBlue)"/>
+  <g stroke="#2563eb" stroke-width="2.5">
+    <line x1="200" y1="231" x2="200" y2="249"/>
+    <line x1="450" y1="231" x2="450" y2="249"/>
+    <line x1="700" y1="231" x2="700" y2="249"/>
+    <line x1="950" y1="231" x2="950" y2="249"/>
+    <line x1="1200" y1="231" x2="1200" y2="249"/>
+  </g>
+  <g font-size="26" text-anchor="middle" fill="#1e3a8a">
+    <text x="200" y="215">0</text>
+    <text x="450" y="215">0.1</text>
+    <text x="700" y="215">0.2</text>
+    <text x="950" y="215">0.3</text>
+    <text x="1200" y="215">0.4</text>
+  </g>
+
+  <text x="60" y="574" font-size="26" fill="#b45309" font-weight="600">像素列号 u</text>
+  <line x1="200" y1="500" x2="1220" y2="500" stroke="#d97706" stroke-width="4" marker-end="url(#arrowOrange)"/>
+  <g stroke="#d97706" stroke-width="2.5">
+    <line x1="200" y1="491" x2="200" y2="509"/>
+    <line x1="450" y1="491" x2="450" y2="509"/>
+    <line x1="700" y1="491" x2="700" y2="509"/>
+    <line x1="950" y1="491" x2="950" y2="509"/>
+    <line x1="1200" y1="491" x2="1200" y2="509"/>
+  </g>
+  <g font-size="26" text-anchor="middle" fill="#92400e">
+    <text x="200" y="542">320</text>
+    <text x="450" y="542">400</text>
+    <text x="700" y="542">480</text>
+    <text x="950" y="542">560</text>
+    <text x="1200" y="542">640</text>
+  </g>
+
+  <g stroke="#cbd5e1" stroke-width="2" stroke-dasharray="8 8">
+    <line x1="450" y1="251" x2="450" y2="489"/>
+    <line x1="700" y1="251" x2="700" y2="489"/>
+  </g>
+  <line x1="200" y1="251" x2="200" y2="489" stroke="#94a3b8" stroke-width="2" stroke-dasharray="8 8"/>
+
+  <rect x="385" y="294" width="860" height="160" rx="20" fill="#fff7ed" stroke="#fed7aa" stroke-width="2"/>
+  <text x="815" y="348" text-anchor="middle" font-size="36" font-weight="700" fill="#9a3412">u = f_x x_n + c_x = 800 x_n + 320</text>
+  <text x="815" y="397" text-anchor="middle" font-size="27" fill="#7c2d12">这里 f_x = f_mm / s_x；c_x 是主点列号</text>
+
+  <path d="M450 145 V120 H700 V145" fill="none" stroke="#2563eb" stroke-width="3"/>
+  <text x="575" y="108" text-anchor="middle" font-size="26" fill="#1d4ed8">Δx_n = 0.1</text>
+  <path d="M450 590 V615 H700 V590" fill="none" stroke="#d97706" stroke-width="3"/>
+  <text x="575" y="651" text-anchor="middle" font-size="26" fill="#b45309">Δu = 80 px</text>
+  <text x="810" y="651" font-size="26" fill="#334155">斜率 Δu / Δx_n = 80 / 0.1 = 800 = f_x</text>
+
+  <text x="60" y="704" font-size="25" fill="#334155">x_n = 0 对准主点 u = c_x = 320：这就是加上的 320。</text>
+  <text x="60" y="757" font-size="25" fill="#334155">每加 1 个像素对应 Δu = 1，也就是归一化坐标加 1/f_x。s_x 是每个像素的物理宽度（毫米）。</text>
+</g>
+</svg>
