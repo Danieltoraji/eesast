@@ -231,28 +231,24 @@ r_{31} & r_{32} & r_{33} & t_3
 \qquad (1.8)
 $$
 
-把 $P$ 乘到齐次点 $(X,Y,Z,1)^{\mathsf T}$ 上，得到
+实际用 $P$ 时，先把世界坐标补成齐次坐标，再乘 $P$：
 
 $$
-P\begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}
-=
-\begin{bmatrix}
-(f_xr_{11}+c_xr_{31})X+(f_xr_{12}+c_xr_{32})Y+(f_xr_{13}+c_xr_{33})Z+(f_xt_1+c_xt_3)\\
-(f_yr_{21}+c_yr_{31})X+(f_yr_{22}+c_yr_{32})Y+(f_yr_{23}+c_yr_{33})Z+(f_yt_2+c_yt_3)\\
-r_{31}X+r_{32}Y+r_{33}Z+t_3
-\end{bmatrix}
-=
-\begin{bmatrix}
-f_xX_c+c_xZ_c\\
-f_yY_c+c_yZ_c\\
-Z_c
-\end{bmatrix}.
+\begin{bmatrix}\tilde u\\\tilde v\\\tilde w\end{bmatrix}
+=P\begin{bmatrix}X\\Y\\Z\\1\end{bmatrix},
+\qquad
+u=\frac{\tilde u}{\tilde w},\quad v=\frac{\tilde v}{\tilde w}.
 $$
 
-- **第三行**：$r_{31}X+r_{32}Y+r_{33}Z+t_3$，算出来的正是**相机系深度** $Z_c$（因为 $R$ 的第三行点乘 $\mathbf{p}$ 再加 $t_3$ 就是 $Z_c$）。
-- **第一行**：$f_xX_c+c_xZ_c$；**第二行**：$f_yY_c+c_yZ_c$。
+由式 (1.8) 的第三行，$\tilde w=r_{31}X+r_{32}Y+r_{33}Z+t_3=Z_c$。它就是相机系深度（可见点有 $Z_c>0$），不是随便的比例。除完以后，前两个分量变成
 
-最后把第一、二行分别除以第三行，得到 $f_xX_c/Z_c+c_x$，也就是式 (1.5)（由 1.2.2 节的相似关系，$X_c/Z_c=x_n$）。所以式 (1.8) 就是"先乘 $P$ 得三个数，再把前两个除以第三个"。
+$$
+u=\frac{f_xX_c+c_xZ_c}{Z_c}=f_x\frac{X_c}{Z_c}+c_x,
+\qquad
+v=\frac{f_yY_c+c_yZ_c}{Z_c}=f_y\frac{Y_c}{Z_c}+c_y,
+$$
+
+正是式 (1.5)。所以用 $P$ 算像素只需一步：**世界坐标补 1，乘 $P$，前两个除以第三个**。
 
 $P$ 是 $3\times4$，不是方阵，**不满秩**。这一点不必先乘出 $P$，可以直接从两个乘子读出：$K$ 的行列式为 $f_xf_y\neq0$，所以 $K$ 可逆；左乘可逆矩阵不改变秩，也不改变零空间。因此
 
