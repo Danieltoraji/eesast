@@ -75,8 +75,6 @@ K\begin{bmatrix}R&\mathbf{t}\end{bmatrix}
 \qquad (1.1)
 $$
 
-先别被它吓到。它其实就是一句话：**先把点从世界坐标"搬"到相机坐标（$R,\mathbf{t}$），再除以深度做透视，最后用相机内部参数 $K$ 换算成像素。**
-
 ### 1.1 坐标系
 
 我们定义四个坐标系：
@@ -119,28 +117,15 @@ R=\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{c}_3\end{bmatrix},
 
 ![图 1-1　归一化像平面的立体示意：相机系中的点 $P=(X_c,Y_c,Z_c)$ 与光心 $O$ 的连线，交 $z=1$ 平面于 $Q=(x_n,y_n,1)$。](figures/fig1_1_normalized_plane.svg)
 
-考虑横坐标：在$xOz$面的投影上，光心 $O'(0,0)$ ，物$P'(X_c,Z_c)$，像点 $(x_n)$。由相似关系：
+由相似关系：
 
-$$
-\frac{x_n}{1}=\frac{X_c}{Z_c}
-\quad\Longrightarrow\quad
-x_n=\frac{X_c}{Z_c}.
-\qquad (1.4)
-$$
-
-同理对纵坐标：
-$$
-y_n=\frac{Y_c}{Z_c}.
-\qquad (1.5)
-$$
-
-（这里要求 $Z_c\neq0$；物理上可见的点还要求 $Z_c>0$。）
-
-齐次写法可以把它压成一行：$(x_n,y_n,1)^{\mathsf T}\sim(X_c,Y_c,Z_c)^{\mathsf T}$——同一个方向上，$Z_c$ 取什么倍数都不影响前两个分量。
+$(x_n,y_n,1)^{\mathsf T}\sim(X_c,Y_c,Z_c)^{\mathsf T}$
 
 于是建立了从相机系到归一化像平面的映射。一对 $(x_n,y_n)$ 的原像是一整条过光心的射线。由于从整个$R^3$映射到了$R^2$，这一步显然是不可逆的。
 
 #### 1.2.3 从归一化坐标到像素：内参矩阵
+
+【这个图有些错位，重新审查一下。侧边的公式栏没有用，去掉。】
 
 ![图 1-2　内参的立体示意：归一化像平面上的方向 $(x_n,y_n)$ 投到传感器的像素网格上。像素宽、高分别为 $s_x,s_y$，光轴穿过主点 $(c_x,c_y)$。](figures/fig1_2_intrinsics_mapping.svg)
 
@@ -184,11 +169,21 @@ K^{-1}=\begin{bmatrix}
 \qquad (1.8)
 $$
 
-可以直接验证 $KK^{-1}=I$。$K^{-1}$ 的用途是**反投影**：给定像素，先算出归一化坐标。
-
 #### 1.2.4 完整投影公式
 
-现在把刚体变换和内参接起来。式 (1.2) 和式 (1.7) 分别给出
+现在组合上述步骤。
+
+$$
+\text{世界坐标 }\mathbf{p}
+\ \xrightarrow{\ R,\mathbf{t}\ }\
+\text{相机坐标 }\mathbf{q}
+\ \xrightarrow{\ \div Z_c\ }\
+\text{归一化坐标 }(x_n,y_n)
+\ \xrightarrow{\ K\ }\
+\text{像素 }(u,v).
+$$
+
+式 (1.2) 和式 (1.7) 分别给出
 
 $$
 \mathbf q=R\mathbf p+\mathbf t
@@ -203,18 +198,16 @@ $$
 $$
 \begin{bmatrix}x_n\\y_n\\1\end{bmatrix}
 =\frac1{Z_c}\begin{bmatrix}X_c\\Y_c\\Z_c\end{bmatrix}
-=\frac1{Z_c}\mathbf q
-\sim\mathbf q .
+=\frac1{Z_c}\mathbf q.
 $$
 
-把它代入上面的矩阵式，并把同一个非零倍数吸收到 $\sim$ 里：
+把它代入上面的矩阵式：
 
 $$
 \begin{bmatrix}u\\v\\1\end{bmatrix}
 =K\begin{bmatrix}x_n\\y_n\\1\end{bmatrix}
 =K\,\frac1{Z_c}\mathbf q
-\sim K\mathbf q
-=K[R\,|\,\mathbf t]\begin{bmatrix}\mathbf p\\1\end{bmatrix}.
+=\frac1{Z_c}K[R\,|\,\mathbf t]\begin{bmatrix}\mathbf p\\1\end{bmatrix}.
 $$
 
 把首尾连起来，就是
@@ -227,7 +220,7 @@ K\underbrace{\begin{bmatrix}R&\mathbf{t}\end{bmatrix}}_{\text{世界}\to\text{�
 \qquad (1.9)
 $$
 
-把 $K[R\,|\,\mathbf{t}]$ 乘出来，得到一个 $3\times4$ 矩阵 $P$：
+下面我们展开矩阵：把 $K[R\,|\,\mathbf{t}]$ 乘出来，得到一个 $3\times4$ 矩阵 $P$：
 
 $$
 P=K[R\,|\,\mathbf{t}]
@@ -241,19 +234,20 @@ r_{31} & r_{32} & r_{33} & t_3
 $$
 
 这个矩阵乘出来是三行，每行各有含义：
+【要真的写乘出来是什么】
 
 - **第三行**：$r_{31}X+r_{32}Y+r_{33}Z+t_3$，算出来的正是**相机系深度** $Z_c$（因为 $R$ 的第三行点乘 $\mathbf{p}$ 再加 $t_3$ 就是 $Z_c$）。
 - **第一行**：$f_xX_c+c_xZ_c$；**第二行**：$f_yY_c+c_yZ_c$。
 
 最后把第一、二行分别除以第三行，得到 $f_xX_c/Z_c+c_x$，也就是式 (1.7)（用 (1.4) 把 $X_c/Z_c$ 记作 $x_n$）。所以式 (1.10) 就是"先乘 $P$ 得三个数，再把前两个除以第三个"。
 
-$P$ 是 $3\times4$，不是方阵，严格的说法不是"不可逆"而是**不满秩**：$\operatorname{rank}P=\operatorname{rank}(K[R\,|\,\mathbf{t}])=\operatorname{rank}([R\,|\,\mathbf{t}])=3$，秩亏恰好是 1，零空间由齐次光心 $(\mathbf{C},1)$ 生成，$\mathbf{C}=-R^{\mathsf T}\mathbf{t}$。几何上就是：一个像素的原像是一条过光心的射线。**这 1 维的信息损失全部来自 1.2.2 的那次除法**——$K$ 可逆、不丢信息，而 $[R\,|\,\mathbf{t}]$ 只是刚体变换 $R\mathbf{p}+\mathbf{t}$ 的齐次写法，后者作为仿射映射本来就可逆。
-
-> **这个式子在说什么？** 整套投影就是三步：*搬*（$R,\mathbf{t}$ 把世界坐标搬到相机系）、*除*（除以深度 $Z_c$，产生透视）、*换*（$K$ 把方向换算成像素）。三步里只有"除"是非线性的，而且它是一个变量在分母上的非线性——后面所有的麻烦（方程非线性、一阶近似、病态、歧义）都从这里来。
+$P$ 是 $3\times4$，不是方阵，**不满秩**：$\operatorname{rank}P=\operatorname{rank}(K[R\,|\,\mathbf{t}])=\operatorname{rank}([R\,|\,\mathbf{t}])=3$，秩亏恰好是 1，零空间由齐次光心 $(\mathbf{C},1)$ 生成，$\mathbf{C}=-R^{\mathsf T}\mathbf{t}$。几何上就是：一个像素的原像是一条过光心的射线。这 1 维的信息损失全部来自投影到归一面的那次除法。【这一点能不能在矩阵乘之前从各个乘子得到？】
 
 顺便说一句，$P$ 只和"相机内参 + 相机位姿"有关，与具体是哪个三维点无关；算一次 $P$，就可以作用到所有点上。这也是为什么相机标定和位姿估计可以分开做：内参是一台相机的固有属性，位姿是拍这一张照片时的状态。
 
 #### 1.2.5 平面标签与单应矩阵
+
+【回答：这一章有必要存在吗？】
 
 把镜头对准主角：一个平面的方形标签。定义标签系：原点在标签中心，$x$ 轴沿水平边向右，$y$ 轴沿竖直边向上，$z$ 轴垂直标签表面朝外。半边长 $L=0.025$ m，四个角点的标签坐标是
 
