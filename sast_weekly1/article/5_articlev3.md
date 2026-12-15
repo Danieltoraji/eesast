@@ -125,9 +125,7 @@ $(x_n,y_n,1)^{\mathsf T}\sim(X_c,Y_c,Z_c)^{\mathsf T}$
 
 #### 1.2.3 从归一化坐标到像素：内参矩阵
 
-【这个图有些错位，重新审查一下。侧边的公式栏没有用，去掉。】
-
-![图 1-2　内参的立体示意：归一化像平面上的方向 $(x_n,y_n)$ 投到传感器的像素网格上。像素宽、高分别为 $s_x,s_y$，光轴穿过主点 $(c_x,c_y)$。](figures/fig1_2_intrinsics_mapping.svg)
+![图 1-2　内参的立体示意：归一化像平面上的方向 $(x_n,y_n)$ 投到传感器的像素网格上。像素宽、高分别为 $s_x,s_y$，光轴穿过主点 $(c_x,c_y)$，$O$ 到主点 $C$ 的距离为 $f_{\mathrm{mm}}$。](figures/fig1_2_intrinsics_mapping.svg)
 
 从归一化坐标 $(x_n,y_n)$到像素坐标$(u,v)$的映射，只靠相机内部参数，简称**内参**（intrinsics）。
 
@@ -137,7 +135,7 @@ $$
 f_x=\frac{f_{\text{mm}}}{s_x},
 \qquad
 f_y=\frac{f_{\text{mm}}}{s_y},
-\qquad (1.6)
+\qquad (1.4)
 $$
 
 其中 $f_{\text{mm}}$ 是镜头的物理焦距（毫米），$s_x,s_y$ 是单个像素的物理宽度、高度(一般地$s_x\approx s_y$)。于是 $f_x$ 的单位是像素：沿 $x$ 方向，归一化坐标每增加 1，像素坐标增加 $f_x$。这样物理焦距只以像素焦距 $f_x,f_y$ 的形式进入内参。
@@ -153,7 +151,7 @@ f_x&0&c_x\\
 0&0&1
 \end{bmatrix}
 \begin{bmatrix}x_n\\y_n\\1\end{bmatrix}.
-\qquad (1.7)
+\qquad (1.5)
 $$
 
 > **解释：** 像素坐标 = "按焦距缩放的归一化坐标" + "主点偏移"。$f_x,f_y$ 决定放大率（焦距越大，同样的物体在图像上越大，视野越窄），$c_x,c_y$ 决定光轴打在图像的哪个位置。四个数 $(f_x,f_y,c_x,c_y)$ 就是相机最重要的四个内部参数。
@@ -166,7 +164,7 @@ K^{-1}=\begin{bmatrix}
 0&\dfrac{1}{f_y}&-\dfrac{c_y}{f_y}\\[6pt]
 0&0&1
 \end{bmatrix}.
-\qquad (1.8)
+\qquad (1.6)
 $$
 
 #### 1.2.4 完整投影公式
@@ -183,7 +181,7 @@ $$
 \text{像素 }(u,v).
 $$
 
-式 (1.2) 和式 (1.7) 分别给出
+式 (1.2) 和式 (1.5) 分别给出
 
 $$
 \mathbf q=R\mathbf p+\mathbf t
@@ -193,7 +191,7 @@ $$
 =K\begin{bmatrix}x_n\\y_n\\1\end{bmatrix}.
 $$
 
-由式 (1.4)、(1.5)，
+由 1.2.2 节的相似关系，
 
 $$
 \begin{bmatrix}x_n\\y_n\\1\end{bmatrix}
@@ -217,7 +215,7 @@ $$
 \;\sim\;
 K\underbrace{\begin{bmatrix}R&\mathbf{t}\end{bmatrix}}_{\text{世界}\to\text{相机}}
 \begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}.
-\qquad (1.9)
+\qquad (1.7)
 $$
 
 下面我们展开矩阵：把 $K[R\,|\,\mathbf{t}]$ 乘出来，得到一个 $3\times4$ 矩阵 $P$：
@@ -230,109 +228,53 @@ f_x r_{11}+c_x r_{31} & f_x r_{12}+c_x r_{32} & f_x r_{13}+c_x r_{33} & f_x t_1+
 f_y r_{21}+c_y r_{31} & f_y r_{22}+c_y r_{32} & f_y r_{23}+c_y r_{33} & f_y t_2+c_y t_3\\
 r_{31} & r_{32} & r_{33} & t_3
 \end{bmatrix}.
-\qquad (1.10)
+\qquad (1.8)
 $$
 
-这个矩阵乘出来是三行，每行各有含义：
-【要真的写乘出来是什么】
+把 $P$ 乘到齐次点 $(X,Y,Z,1)^{\mathsf T}$ 上，得到
+
+$$
+P\begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}
+=
+\begin{bmatrix}
+(f_xr_{11}+c_xr_{31})X+(f_xr_{12}+c_xr_{32})Y+(f_xr_{13}+c_xr_{33})Z+(f_xt_1+c_xt_3)\\
+(f_yr_{21}+c_yr_{31})X+(f_yr_{22}+c_yr_{32})Y+(f_yr_{23}+c_yr_{33})Z+(f_yt_2+c_yt_3)\\
+r_{31}X+r_{32}Y+r_{33}Z+t_3
+\end{bmatrix}
+=
+\begin{bmatrix}
+f_xX_c+c_xZ_c\\
+f_yY_c+c_yZ_c\\
+Z_c
+\end{bmatrix}.
+$$
 
 - **第三行**：$r_{31}X+r_{32}Y+r_{33}Z+t_3$，算出来的正是**相机系深度** $Z_c$（因为 $R$ 的第三行点乘 $\mathbf{p}$ 再加 $t_3$ 就是 $Z_c$）。
 - **第一行**：$f_xX_c+c_xZ_c$；**第二行**：$f_yY_c+c_yZ_c$。
 
-最后把第一、二行分别除以第三行，得到 $f_xX_c/Z_c+c_x$，也就是式 (1.7)（用 (1.4) 把 $X_c/Z_c$ 记作 $x_n$）。所以式 (1.10) 就是"先乘 $P$ 得三个数，再把前两个除以第三个"。
+最后把第一、二行分别除以第三行，得到 $f_xX_c/Z_c+c_x$，也就是式 (1.5)（由 1.2.2 节的相似关系，$X_c/Z_c=x_n$）。所以式 (1.8) 就是"先乘 $P$ 得三个数，再把前两个除以第三个"。
 
-$P$ 是 $3\times4$，不是方阵，**不满秩**：$\operatorname{rank}P=\operatorname{rank}(K[R\,|\,\mathbf{t}])=\operatorname{rank}([R\,|\,\mathbf{t}])=3$，秩亏恰好是 1，零空间由齐次光心 $(\mathbf{C},1)$ 生成，$\mathbf{C}=-R^{\mathsf T}\mathbf{t}$。几何上就是：一个像素的原像是一条过光心的射线。这 1 维的信息损失全部来自投影到归一面的那次除法。【这一点能不能在矩阵乘之前从各个乘子得到？】
+$P$ 是 $3\times4$，不是方阵，**不满秩**。这一点不必先乘出 $P$，可以直接从两个乘子读出：$K$ 的行列式为 $f_xf_y\neq0$，所以 $K$ 可逆；左乘可逆矩阵不改变秩，也不改变零空间。因此
+
+$$
+\operatorname{rank}P=\operatorname{rank}([R\,|\,\mathbf{t}])=3,
+\qquad
+\ker P=\ker([R\,|\,\mathbf{t}]).
+$$
+
+而 $[R\,|\,\mathbf{t}]$ 的左侧 $3\times3$ 块是 $R$，可逆，所以它的三行线性无关，秩为 3。解零空间：
+
+$$
+[R\,|\,\mathbf{t}]\begin{bmatrix}X\\Y\\Z\\w\end{bmatrix}=0
+\quad\Longrightarrow\quad
+R\begin{bmatrix}X\\Y\\Z\end{bmatrix}+w\mathbf t=0,
+$$
+
+得 $(X,Y,Z,w)^{\mathsf T}=w(\mathbf C,1)^{\mathsf T}$，其中 $\mathbf C=-R^{\mathsf T}\mathbf t$。因此 $P$ 的零空间由齐次光心 $(\mathbf C,1)$ 生成，对 4 列来说秩亏恰好是 1。几何上就是：一个像素的原像是一条过光心的射线。这 1 维的信息损失全部来自投影到归一面的那次除法。
 
 顺便说一句，$P$ 只和"相机内参 + 相机位姿"有关，与具体是哪个三维点无关；算一次 $P$，就可以作用到所有点上。这也是为什么相机标定和位姿估计可以分开做：内参是一台相机的固有属性，位姿是拍这一张照片时的状态。
 
-#### 1.2.5 平面标签与单应矩阵
-
-【回答：这一章有必要存在吗？】
-
-把镜头对准主角：一个平面的方形标签。定义标签系：原点在标签中心，$x$ 轴沿水平边向右，$y$ 轴沿竖直边向上，$z$ 轴垂直标签表面朝外。半边长 $L=0.025$ m，四个角点的标签坐标是
-
-$$
-\mathbf{p}_1=\begin{pmatrix}-L\\L\\0\end{pmatrix},\quad
-\mathbf{p}_2=\begin{pmatrix}L\\L\\0\end{pmatrix},\quad
-\mathbf{p}_3=\begin{pmatrix}L\\-L\\0\end{pmatrix},\quad
-\mathbf{p}_4=\begin{pmatrix}-L\\-L\\0\end{pmatrix},
-\qquad L=0.025\ \text{m}.
-\qquad (1.11)
-$$
-
-四个点的第三个坐标都是 0，因为标签平面就是标签系的 $z=0$ 平面。
-
-**"尺寸已知"意味着什么？** 这是整个问题的关键前提。我们不仅知道"图像上这个四边形看起来多大"，而且知道"它在现实中是 5 cm × 5 cm"。前者是随距离变化的观测量，后者是固定的物理事实。有了这个物理尺度，图像上的像素才能被翻译回"米"；否则一切尺寸只能确定到一个未知的整体比例——这叫**尺度歧义**，单目视觉里非常常见。我们的标签尺寸已知，所以尺度歧义不存在；但另一种歧义（位姿歧义）依然存在，而且和噪声有关。
-
-现在看投影：把 $\mathbf{p}=(X,Y,0)^{\mathsf T}$ 代入式 (1.10)。因为 $Z\equiv0$，$P$ 的第三列被乘上 0 消掉了，只剩前两列和第四列：
-
-$$
-\begin{bmatrix}u\\v\\1\end{bmatrix}
-\sim
-K\Big(X\,\mathbf{c}_1+Y\,\mathbf{c}_2+\mathbf{t}\Big)
-=
-\underbrace{K\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}}_{H}
-\begin{bmatrix}X\\Y\\1\end{bmatrix},
-\qquad (1.12)
-$$
-
-其中 $\mathbf{c}_1,\mathbf{c}_2$ 是 $R$ 的前两列。这个 $\mathbf{c}_1,\mathbf{c}_2$ 就是式 (1.3) 的列向量，这里它们出现在 $P$ 的前两列的位置上。于是
-
-$$
-H=K\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}
-=\begin{bmatrix}
-f_xc_{11}+c_xc_{31} & f_xc_{12}+c_xc_{32} & f_xt_1+c_xt_3\\
-f_yc_{21}+c_yc_{31} & f_yc_{22}+c_yc_{32} & f_yt_2+c_yt_3\\
-c_{31} & c_{32} & t_3
-\end{bmatrix}.
-\qquad (1.13)
-$$
-
-> **这个式子在说什么？** 当点被限制在一张平面上时，三维到二维的投影就"降级"成一个 $3\times3$ 矩阵：标签平面上的坐标 $(X,Y)$ 经过一次矩阵乘法直接变成像素 $(u,v)$，中间不需要再单独管深度。原因很朴素：平面上 $Z\equiv0$，所以 $P$ 的第三列永远乘 0；剩下的部分恰好可以写成一个 $3\times3$ 矩阵。这个矩阵叫**单应矩阵**（homography），它描述"一张平面到另一张平面"的映射。
-
-数一下未知数：$H$ 有 9 个数，但 $\sim$（齐次坐标差一个非零倍数）意味着只有比值有意义，所以实际上只有 $9-1=8$ 个自由度。一个角点提供 2 个方程，四个角点正好提供 $4\times2=8$ 个方程——"8 个方程解 8 个未知数"，在一般位置下恰好可以解出 $H$，而且求解过程是**线性**的（因为式 (1.12) 对 $H$ 的元素是线性的）。
-
-把式 (0.1) 的位姿代进式 (1.13)，得到（归一化到 $H_{33}=1$）
-
-$$
-H=\begin{bmatrix}
-2000.000 & 338.095 & 320.000\\
-0.000 & 2066.187 & 240.000\\
-0.000 & 1.0565 & 1.000
-\end{bmatrix}
-=2.5\,K\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix}.
-\qquad (1.14)
-$$
-
-拿第一个角点 $(-0.025,0.025,0)$ 验证：$H(-0.025,0.025,1)^{\mathsf T}$ 的三个分量是 $(2000\times(-0.025)+338.095\times0.025+320,\ 2066.187\times0.025+240,\ 1.0565\times0.025+1)=(-50+8.452+320,\ 51.655+240,\ 1.0264)=(278.45,\ 291.66,\ 1.0264)$，前两个除以第三个得 $(271.29,\ 284.15)$，与式 (0.2) 完全一致。$H$ 前面的系数 2.5 就是"$H$ 只确定到一个尺度"的具体体现，后面的式 (1.15) 会把它确定下来。
-
-**从 $H$ 怎么回到位姿？** 两边左乘 $K^{-1}$：
-
-$$
-M=K^{-1}H=\lambda\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{t}\end{bmatrix},
-\qquad
-\lambda\neq0 .
-\qquad (1.15)
-$$
-
-未知量是 $\lambda,R,\mathbf{t}$，但 $R$ 的前两列直接由 $M$ 的前两列除以 $\lambda$ 给出，第三列由叉积补出（$\mathbf{c}_3=\mathbf{c}_1\times\mathbf{c}_2$），$\mathbf{t}$ 由 $M$ 的第三列除以 $\lambda$ 给出——真正待定的只有**一个标量 $\lambda$**。约束来自"$R$ 是旋转矩阵"：两列必须是单位向量且正交。由 $\|\mathbf{c}_1\|=1$ 立刻得到
-
-$$
-\lambda=\pm\,\|M_{:1}\| .
-\qquad (1.16)
-$$
-
-符号还剩两种可能。取负号会得到什么？设正号解为 $(R,\mathbf{t})$，负号解给 $\mathbf{c}_1'=-\mathbf{c}_1$、$\mathbf{c}_2'=-\mathbf{c}_2$，于是 $\mathbf{c}_3'=\mathbf{c}_1'\times\mathbf{c}_2'=\mathbf{c}_3$、$\mathbf{t}'=-\mathbf{t}$，对应的相机坐标
-
-$$
-\mathbf{q}_i'=R'\mathbf{p}_i+\mathbf{t}'
-=-\bigl(X_i\mathbf{c}_1+Y_i\mathbf{c}_2+\mathbf{t}\bigr)=-\mathbf{q}_i .
-\qquad (1.17)
-$$
-
-它和真解的区别仅仅是**把整个标签关于相机光心做了点反射**：每个点都跑到光心的另一侧，深度全为负；投影公式对整体正负号不敏感，所以投出来的像素完全一样，但物理上标签跑到了相机背后。真实标签必须在相机前方（所有 $q_{z,i}>0$），因此负号解被排除。
-
-> **结论（先记住，第三章会正式证明）：精确透视、无噪声、尺寸已知时，单应分解给出的物理可行位姿只有一个。**"两个解"的说法不是从这里来的，而是从"把透视近似掉"的极限里来的。
+平面标签是 $Z\equiv0$ 的特例：这时 $P$ 的第三列被乘 0 消去，投影退化为 $3\times3$ 的单应矩阵；完整推导和位姿恢复放在 3.3 节。
 
 前面所有推导都假设了两件事：$K$ 已知、镜头是理想针孔。现实中这两件事都要打点折扣，下面说明为什么本文可以"假装"它们不存在。
 
@@ -392,7 +334,7 @@ $$
 \qquad (2.1)
 $$
 
-代入针孔投影（式 1.7），并记 $R$ 的三行为 $\mathbf{r}_1^{\mathsf T},\mathbf{r}_2^{\mathsf T},\mathbf{r}_3^{\mathsf T}$、$\mathbf{t}=(t_x,t_y,t_z)^{\mathsf T}$：
+代入针孔投影（式 1.5），并记 $R$ 的三行为 $\mathbf{r}_1^{\mathsf T},\mathbf{r}_2^{\mathsf T},\mathbf{r}_3^{\mathsf T}$、$\mathbf{t}=(t_x,t_y,t_z)^{\mathsf T}$：
 
 $$
 u_i=f\,\frac{\mathbf{r}_1^{\mathsf T}\mathbf{p}_i+t_x}{\mathbf{r}_3^{\mathsf T}\mathbf{p}_i+t_z}+c_u,
@@ -537,7 +479,7 @@ $$
 
 **一般位置下的结论：** 对 $x\ge6$ 且点不共面，$\operatorname{rank}(A)=11$，零空间维数为 1，所有非零解都是同一个向量 $\mathbf{h}_0$ 的倍数。回到矩阵 $P$，这正是"$P$ 只确定到一个尺度"的另一种说法。
 
-**实测（`check_multipoint.py`）。** 取式 (0.1) 的位姿、$K$ 如式 (1.7)，用 6 个点：标签四个角点（$z=0$）加上两个离开标签平面的点 $(0,0,\pm0.06)$。$A$ 是 $12\times12$，奇异值从大到小排列后，最后四个是
+**实测（`check_multipoint.py`）。** 取式 (0.1) 的位姿、$K$ 如式 (1.5)，用 6 个点：标签四个角点（$z=0$）加上两个离开标签平面的点 $(0,0,\pm0.06)$。$A$ 是 $12\times12$，奇异值从大到小排列后，最后四个是
 
 $$
 \sigma_{9},\sigma_{10},\sigma_{11},\sigma_{12}
@@ -556,7 +498,7 @@ $$
 \qquad (3.6)
 $$
 
-对照式 (1.10) 的 $P=K[R\,|\,\mathbf{t}]$ 逐项核对：第一列 $K\mathbf{c}_1=(800,0,0)^{\mathsf T}$；第二列 $K\mathbf{c}_2=(135.2,826.5,0.4226)^{\mathsf T}$；第三列 $K\mathbf{c}_3=(290.0,-120.6,0.9063)^{\mathsf T}$；第四列 $K\mathbf{t}=(128,96,0.4)^{\mathsf T}$。全部吻合。**线性化没有引入任何近似。**
+对照式 (1.8) 的 $P=K[R\,|\,\mathbf{t}]$ 逐项核对：第一列 $K\mathbf{c}_1=(800,0,0)^{\mathsf T}$；第二列 $K\mathbf{c}_2=(135.2,826.5,0.4226)^{\mathsf T}$；第三列 $K\mathbf{c}_3=(290.0,-120.6,0.9063)^{\mathsf T}$；第四列 $K\mathbf{t}=(128,96,0.4)^{\mathsf T}$。全部吻合。**线性化没有引入任何近似。**
 
 #### 3.2.4 从 $P$ 拆出 $K$、$R$、$\mathbf{t}$
 
@@ -688,7 +630,7 @@ $$
 
 #### 3.3.4 用式 (0.1) 的例子验证
 
-对式 (0.1) 的位姿、式 (1.11) 的四个角点，2D DLT 解出（归一化到 $H_{33}=1$）
+对式 (0.1) 的位姿和 $(\pm L,\pm L,0)$ 的四个角点，2D DLT 解出（归一化到 $H_{33}=1$）
 
 $$
 H=\begin{bmatrix}
