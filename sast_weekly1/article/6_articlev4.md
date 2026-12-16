@@ -238,7 +238,14 @@ $$
 >
 > 得 $(X,Y,Z,w)^{\mathsf T}=w(\mathbf C,1)^{\mathsf T}$，其中 $\mathbf C=-R^{\mathsf T}\mathbf t$。因此 $P$ 的零空间由齐次光心 $(\mathbf C,1)$ 生成，对 4 列来说秩亏恰好是 1。几何上就是：一个像素的原像是一条过光心的射线。这 1 维的信息损失全部来自投影到归一面的那次除法。
 
-2. 上式给出了求解$(u,v)$的标准流程。使用P左乘【向量】，对结果进行归一化即可。
+2. 上式也给出了由空间点求像素的标准流程：用 $P$ 左乘点的齐次坐标 $\tilde{\mathbf p}=(X,Y,Z,1)^{\mathsf T}$，得到 $\tilde{\mathbf x}=(\tilde u,\tilde v,\tilde w)^{\mathsf T}$，再对结果归一化：
+
+$$
+\tilde{\mathbf x}=P\begin{bmatrix}X\\Y\\Z\\1\end{bmatrix},\qquad
+u=\frac{\tilde u}{\tilde w},\quad v=\frac{\tilde v}{\tilde w}.
+$$
+
+对可见点，$\tilde w=Z_c>0$；若 $\tilde w=0$，该点没有有限的像素坐标。
 
 3. $P$ 和"相机内参 + 相机位姿"有关。内参是一台相机的固有属性，预先标定即可获知。位姿是拍这一张照片时的状态，是我们需要求解的对象。
 
@@ -374,15 +381,21 @@ $$
 
 从方程的数量来看，我们至少需要6个点。
 
-秩还取决于点的位置。我们先避开会使秩降低的退化构型（如点共面、三点共线、两点重合等），只考虑剩下的一般位置。
+秩还取决于点的位置。我们先避开会使秩降低的退化构型（如点共面、三点共线、两点重合等），只考虑任意三点不共线、任意四点不共面的场景。
 
-式 (2.6) 是一个 $2x\times12$ 的齐次线性方程组。它有非零解的条件是 $\operatorname{rank}(A)<12$；而解空间的维数等于列数减秩，即 $12-\operatorname{rank}(A)$。
+式 (2.6) 中 $A$ 是 $2x\times12$ 矩阵，$\mathbf h\in\mathbb R^{12}$。由秩—零空间关系，$\dim\ker A=12-\operatorname{rank}(A)$。要“只差一个尺度”，就是要求这个零空间恰好是一维。
 
+第一步，$A\mathbf h=0$ 一定有非零解：真实位姿给出的非零矩阵 $P_0=K[R\,|\,\mathbf t]$ 按行拉直成 $\mathbf h_0$，便满足 $A\mathbf h_0=\mathbf0$。所以 $\ker A\ne\{\mathbf0\}$，$\operatorname{rank}(A)\le11$。
 
-【这一段语焉不详，重新组织】
-**一般位置下的结论：** 对 $x\ge6$ 且点处于上述一般位置，$\operatorname{rank}(A)=11$，零空间维数为 1，所有非零解都是同一个向量 $\mathbf{h}_0$ 的倍数。$\operatorname{rank}(A)\le11$，因为真实位姿已经给出了一个非零解；一般位置排除了额外的线性相关，所以秩恰好为 11。回到矩阵 $P$，这正是"$P$ 只确定到一个尺度"的另一种说法。
+第二步，“一般位置”排除了使秩再下降的额外线性相关。这时 $A$ 中可选出 11 行线性无关，所以 $\operatorname{rank}(A)\ge11$。两边合起来，
 
-把 $\mathbf{h}_0$ 的 12 个分量按对应位置摆回 $3\times4$，就可以求出$P$了。
+$$
+\operatorname{rank}(A)=11,
+\qquad
+\dim\ker A=12-11=1.
+$$
+
+零空间正好由 $\mathbf h_0$ 张成：所有非零解都是 $\mathbf h_0$ 的倍数。回到矩阵 $P$，这就是“$P$ 只确定到一个尺度”。把 $\mathbf h_0$ 的 12 个分量按行摆回 $3\times4$，就得到 $\hat P$（仍差一个非零尺度）。
 
 
 #### 2.2.4 从 $P$ 解出 $R$、$\mathbf t$
@@ -395,11 +408,12 @@ $$
 \qquad (2.9)
 $$
 
-【修正一下公式格式】
+记 $N=K^{-1}\hat P$，它的四列依次为 $\mathbf n_1,\mathbf n_2,\mathbf n_3,\mathbf n_4$。由式 (2.9)，
+
 $$
-\begin{bmatrix}R&\mathbf{t}\end{bmatrix}
-=1/\mu K^{-1}\hat P
-=1/\mu \begin{bmatrix}\mathbf n_1&\mathbf n_2&\mathbf n_3&\mathbf n_4\end{bmatrix}.
+N=K^{-1}\hat P
+=\mu\begin{bmatrix}R&\mathbf t\end{bmatrix}
+=\begin{bmatrix}\mathbf n_1&\mathbf n_2&\mathbf n_3&\mathbf n_4\end{bmatrix}.
 \qquad (2.10)
 $$
 
