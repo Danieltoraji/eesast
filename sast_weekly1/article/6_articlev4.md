@@ -65,15 +65,18 @@ $$
 
 ## 一、相机基础
 
-为了将问题形式化，我们需要知道从**空间中的点**到**图片中的像素**的映射。最后得到全文最核心的公式
+为了将问题形式化，我们需要知道从**空间中的点**到**图片中的像素**的映射。对可见点，记它在相机系中的深度为 $Z_c>0$；全文最核心的公式是
 
 $$
+Z_c
 \begin{bmatrix}u\\v\\1\end{bmatrix}
-\;\sim\;
+=
 K\begin{bmatrix}R&\mathbf{t}\end{bmatrix}
 \begin{bmatrix}X\\Y\\Z\\1\end{bmatrix}.
 \qquad (1.1)
 $$
+
+这里的 $Z_c$ 就是后文相机系坐标的第三个分量。
 
 ### 1.1 坐标系
 
@@ -117,9 +120,12 @@ R=\begin{bmatrix}\mathbf{c}_1&\mathbf{c}_2&\mathbf{c}_3\end{bmatrix},
 
 ![图 1-1　归一化像平面的立体示意：相机系中的点 $P=(X_c,Y_c,Z_c)$ 与光心 $O$ 的连线，交 $z=1$ 平面于 $Q=(x_n,y_n,1)$。](figures/fig1_1_normalized_plane.svg)
 
-由相似关系：
+由相似三角形：
 
-$(x_n,y_n,1)^{\mathsf T}\sim(X_c,Y_c,Z_c)^{\mathsf T}$
+$$
+\begin{bmatrix}x_n\\y_n\\1\end{bmatrix}
+=\frac1{Z_c}\begin{bmatrix}X_c\\Y_c\\Z_c\end{bmatrix}.
+$$
 
 于是建立了从相机系到归一化像平面的映射。一对 $(x_n,y_n)$ 的原像是一整条过光心的射线。由于从整个$R^3$映射到了$R^2$，这一步显然是不可逆的。
 
@@ -191,7 +197,7 @@ $$
 =K\begin{bmatrix}x_n\\y_n\\1\end{bmatrix}.
 $$
 
-由 1.2.2 节的相似关系，
+由 1.2.2 节的归一化投影式，
 
 $$
 \begin{bmatrix}x_n\\y_n\\1\end{bmatrix}
@@ -232,9 +238,11 @@ $$
 >
 > 得 $(X,Y,Z,w)^{\mathsf T}=w(\mathbf C,1)^{\mathsf T}$，其中 $\mathbf C=-R^{\mathsf T}\mathbf t$。因此 $P$ 的零空间由齐次光心 $(\mathbf C,1)$ 生成，对 4 列来说秩亏恰好是 1。几何上就是：一个像素的原像是一条过光心的射线。这 1 维的信息损失全部来自投影到归一面的那次除法。
 
-2. $P$ 和"相机内参 + 相机位姿"有关。内参是一台相机的固有属性，预先标定即可获知。位姿是拍这一张照片时的状态，是我们需要求解的对象。
+2. 上式给出了求解$(u,v)$的标准流程。使用P左乘【向量】，对结果进行归一化即可。
 
-3. 前面推导都基于理想针孔假设：镜头无畸变。虽然实际工况中畸变是不可避免的，但是畸变与去畸变是可逆的过程，畸变参数在标定中也可以轻松获得。因此完全可以先去畸变再作求解，所以“略过上述内容不会对我们的学习产生影响”。
+3. $P$ 和"相机内参 + 相机位姿"有关。内参是一台相机的固有属性，预先标定即可获知。位姿是拍这一张照片时的状态，是我们需要求解的对象。
+
+4. 前面推导都基于理想针孔假设：镜头无畸变。虽然实际工况中畸变是不可避免的，但是畸变与去畸变是可逆的过程，畸变参数在标定中也可以轻松获得。因此完全可以先去畸变再作求解，所以“略过上述内容不会对我们的学习产生影响”。
 
 ### 1.3 总结
 
@@ -272,22 +280,23 @@ $$
 
 > **已知 $3x$ 个世界坐标与 $2x$ 个像素坐标，能不能唯一地反推出 6 个位姿数？**
 
-这个问题的标准名字是 **PnP**（Perspective-n-Point）：已知 $n$ 个点的三维坐标与二维投影，求物体的旋转与平移。这一章我们将会讨论数据完全准确、相机内参已知的理想情形，要回答的是：需要几个点？解有几个？
+这类问题的标准名字是 **PnP**（Perspective-n-Point）：已知 $n$ 个点的三维坐标与二维投影，求物体的旋转与平移。这一章我们将会讨论数据完全准确、相机内参已知的理想情形，要回答的是：需要几个点？解有几个？
 
 ### 2.1 列写方程
 
-设 $x$ 个点 $\mathbf{p}_1,\dots,\mathbf{p}_x$ 处在一般位置（不共面、不共线、不重合）
-【现在引入不共面、不共线、不重合太早了】。
-
-第 $i$ 个点在相机系中的坐标是
+设任意 $x$ 个点 $\mathbf{p}_1,\dots,\mathbf{p}_x$ 的世界坐标已知。直接对第 $i$ 个点写出成像公式 (1.1)，其中 $Z_{c,i}>0$ 是该点的相机系深度：
 
 $$
-\mathbf{q}_i=R\,\mathbf{p}_i+\mathbf{t},
+Z_{c,i}
+\begin{pmatrix}u_i\\v_i\\1\end{pmatrix}
+=
+K\begin{bmatrix}R&\mathbf{t}\end{bmatrix}
+\begin{pmatrix}X_i\\Y_i\\Z_i\\1\end{pmatrix},
 \qquad i=1,\dots,x .
 \qquad (2.1)
 $$
 
-代入针孔投影（式 1.5），并记 $R$ 的三行为 $\mathbf{r}_1^{\mathsf T},\mathbf{r}_2^{\mathsf T},\mathbf{r}_3^{\mathsf T}$、$\mathbf{t}=(t_x,t_y,t_z)^{\mathsf T}$：
+求解，并记 $R$ 的三行为 $\mathbf{r}_1^{\mathsf T},\mathbf{r}_2^{\mathsf T},\mathbf{r}_3^{\mathsf T}$、$\mathbf{t}=(t_x,t_y,t_z)^{\mathsf T}$：
 
 $$
 u_i=f\,\frac{\mathbf{r}_1^{\mathsf T}\mathbf{p}_i+t_x}{\mathbf{r}_3^{\mathsf T}\mathbf{p}_i+t_z}+c_u,
@@ -297,49 +306,47 @@ v_i=f\,\frac{\mathbf{r}_2^{\mathsf T}\mathbf{p}_i+t_y}{\mathbf{r}_3^{\mathsf T}\
 \qquad (2.2)
 $$
 
-【为啥不直接带成像公式？】
-
-得到共 $2x$ 个方程。只看方程个数：$2x>=6,x>=3$。但方程是非线性的，所以"方程数 ≥ 未知数"既不保证有解，也不保证唯一。我们将展开具体分析。
+未知的 $R$ 和 $\mathbf t$ 既在分子里，也在分母里，所以方程是非线性的。$x$ 个点共给出 $2x$ 个方程，未知数 6 个。只看方程个数，$2x\ge6$ 即 $x\ge3$；但"方程数 ≥ 未知数"既不保证有解，也不保证唯一。下面我们试图求解（2.2）。
 
 ### 2.2 一般非共面情形
 
 #### 2.2.1 交叉乘消去齐次尺度
 
-求解上述方程组存在这两个困难：1.方程组不是线性的；2.方程中存在未知的缩放尺度。希望从投影公式出发：1.转化为齐次方程；2.消去未知的$Z_c$(下称$\lambda$)。
+直接求解式 (2.2) 有两个困难：一是方程对 $R,\mathbf t$ 是非线性的；二是投影关系是齐次的，有一个未知的尺度要处理。下面从投影公式出发，把方程写成齐次形式，再用叉积消去这个尺度。
 
-成像公式：
+把式 (2.1) 中的深度记作 $\lambda_i=Z_{c,i}$，并把 $K[R\,|\,\mathbf t]$ 记作 $P$：
 
 $$
-\lambda\begin{pmatrix}u\\v\\1\end{pmatrix}
-=P\begin{pmatrix}X\\Y\\Z\\1\end{pmatrix},
+\lambda_i\begin{pmatrix}u_i\\v_i\\1\end{pmatrix}
+=P\begin{pmatrix}X_i\\Y_i\\Z_i\\1\end{pmatrix},
 \qquad
 P=K\begin{bmatrix}R&\mathbf{t}\end{bmatrix},
-\qquad \lambda\neq0 .
+\qquad \lambda_i\neq0 .
 \qquad (2.3)
 $$
 
-两边同时与 $(u,v,1)^{\mathsf T}$ 做叉积：两个平行向量的叉积为零，
+两边同时与 $(u_i,v_i,1)^{\mathsf T}$ 做叉积：两个平行向量的叉积为零，
 
 $$
-\begin{pmatrix}u\\v\\1\end{pmatrix}
+\begin{pmatrix}u_i\\v_i\\1\end{pmatrix}
 \times
-\left(P\begin{pmatrix}X\\Y\\Z\\1\end{pmatrix}\right)=\mathbf{0}.
+\left(P\begin{pmatrix}X_i\\Y_i\\Z_i\\1\end{pmatrix}\right)=\mathbf{0}.
 \qquad (2.4)
 $$
 
-这个向量方程有三个分量，但只有两个独立（第三个是前两个的线性组合）。把 $P$ 按行写成 $\mathbf{p}_1^{\mathsf T},\mathbf{p}_2^{\mathsf T},\mathbf{p}_3^{\mathsf T}$（每个都是 4 维行向量），两个独立方程是
+这个向量方程有三个分量，但只有两个独立（第三个是前两个的线性组合）。把这两个独立分量展开，得到
 
 $$
 \begin{aligned}
-X\,P_{11}+Y\,P_{12}+Z\,P_{13}+P_{14}
-&-u\bigl(X\,P_{31}+Y\,P_{32}+Z\,P_{33}+P_{34}\bigr)=0,\\
-X\,P_{21}+Y\,P_{22}+Z\,P_{23}+P_{24}
-&-v\bigl(X\,P_{31}+Y\,P_{32}+Z\,P_{33}+P_{34}\bigr)=0.
+X_i\,P_{11}+Y_i\,P_{12}+Z_i\,P_{13}+P_{14}
+&-u_i\bigl(X_i\,P_{31}+Y_i\,P_{32}+Z_i\,P_{33}+P_{34}\bigr)=0,\\
+X_i\,P_{21}+Y_i\,P_{22}+Z_i\,P_{23}+P_{24}
+&-v_i\bigl(X_i\,P_{31}+Y_i\,P_{32}+Z_i\,P_{33}+P_{34}\bigr)=0.
 \end{aligned}
 \qquad (2.5)
 $$
 
-这样就得到了以$P$ 的 12 个元素为未知数，$X,Y,Z,u,v$ 为已知数的线性方程组。把 $x$ 个点的方程摞起来，得到
+这样就得到了关于 $P$ 的 12 个元素的线性方程组：$X_i,Y_i,Z_i,u_i,v_i$ 都是已知数，$P$ 的元素是未知数。把 $x$ 个点的方程摞起来，得到
 
 $$
 A\,\mathbf{h}=\mathbf{0},
@@ -354,9 +361,7 @@ $$
 
 #### 2.2.2 数一数：几个点才够
 
-$P$ 有 12 个元素，但齐次关系 $A\mathbf{h}=0$ 只确定 $\mathbf{h}$ 的方向，整体尺度任意，所以真正待定的是 $12-1=11$ 个。每个点提供 2 个方程，于是
-
-【再解释下为什么需要11个】
+$P$ 有 12 个元素。但齐次关系 $A\mathbf{h}=0$ 只确定 $\mathbf{h}$ 的方向：把 $P$ 换成 $cP$（$c\neq0$），同时把 $\lambda_i$ 换成 $c\lambda_i$，式 (2.3) 仍然成立，$(u_i,v_i)$ 完全不变。也就是说，$\mathbf{h}$ 和 $c\mathbf{h}$ 是同一个解，方程确定的是 $\mathbf{h}$ 的**方向**，不是它的长度。也就是说12 个元素中有一个只是整体尺度，把这一步除掉，真正待定的是$12-1=11$个。每个点提供 2 个方程，于是
 
 $$
 2x\ \ge\ 11
@@ -367,82 +372,59 @@ x\ \ge\ 6 .
 \qquad (2.7)
 $$
 
-**6 个点**。这是一个比"未知数 6 个、每点 2 个方程、3 个点就够"高得多的门槛。原因很简单：我们把未知数从 6 个（$R,\mathbf{t}$）升到了 11 个（$P$），换来的是方程从非线性变成线性。升维是有代价的，代价就是多点。
+**6 个点**。我们把未知数从 6 个（$R,\mathbf{t}$）升到了 11 个（$P$），换来的是方程从非线性变成线性。
 
 #### 2.2.3 秩、零空间与唯一性
 
+前面只数了方程的个数；秩还取决于点的位置。先避开会使秩降低的退化构型（如点共面、三点共线、两点重合等），把剩下的情形称为一般位置。
+
 式 (2.6) 是一个 $2x\times12$ 的齐次线性方程组。它有非零解的条件是 $\operatorname{rank}(A)<12$；而解空间的维数等于列数减秩，即 $12-\operatorname{rank}(A)$。
 
-**一般位置下的结论：** 对 $x\ge6$ 且点不共面，$\operatorname{rank}(A)=11$，零空间维数为 1，所有非零解都是同一个向量 $\mathbf{h}_0$ 的倍数。回到矩阵 $P$，这正是"$P$ 只确定到一个尺度"的另一种说法。
+**一般位置下的结论：** 对 $x\ge6$ 且点处于上述一般位置，$\operatorname{rank}(A)=11$，零空间维数为 1，所有非零解都是同一个向量 $\mathbf{h}_0$ 的倍数。$\operatorname{rank}(A)\le11$，因为真实位姿已经给出了一个非零解；一般位置排除了额外的线性相关，所以秩恰好为 11。回到矩阵 $P$，这正是"$P$ 只确定到一个尺度"的另一种说法。
 
-【这里不需要数值实测。】
-**实测（`check_multipoint.py`）。** 取式 (0.1) 的位姿、$K$ 如式 (1.5)，用 6 个点：标签四个角点（$z=0$）加上两个离开标签平面的点 $(0,0,\pm0.06)$。$A$ 是 $12\times12$，奇异值从大到小排列后，最后四个是
-
-$$
-\sigma_{9},\sigma_{10},\sigma_{11},\sigma_{12}
-=0.0117,\ 0.0079,\ 0.0058,\ 0.0000 ,
-$$
-
-即秩恰为 11、零空间一维。把零空间的向量还原成 $3\times4$ 矩阵，再除以尺度因子（后文式 (2.9) 的 $\mu$），得到
+把 $\mathbf{h}_0$ 的 12 个分量按行摆回 $3\times4$，就得到所求的投影矩阵（仍只确定到一个非零尺度）：
 
 $$
-\hat P/\mu=
-\begin{bmatrix}
-800.00 & 135.24 & 290.02 & 128.00\\
-0.00 & 826.47 & -120.58 & 96.00\\
-0.00 & 0.4226 & 0.9063 & 0.400
-\end{bmatrix}.
+\hat P=\operatorname{reshape}(\mathbf{h}_0,\,3,\,4).
 \qquad (2.8)
 $$
 
-对照 $P=K[R\,|\,\mathbf{t}]$ 逐项核对：第一列 $K\mathbf{c}_1=(800,0,0)^{\mathsf T}$；第二列 $K\mathbf{c}_2=(135.2,826.5,0.4226)^{\mathsf T}$；第三列 $K\mathbf{c}_3=(290.0,-120.6,0.9063)^{\mathsf T}$；第四列 $K\mathbf{t}=(128,96,0.4)^{\mathsf T}$。全部吻合。**线性化没有引入任何近似。**
+#### 2.2.4 从 $P$ 解出 $R$、$\mathbf t$
 
-#### 2.2.4 从 $P$ 拆出 $K$、$R$、$\mathbf{t}$
-
-$P$ 已经有了，下一步把它拆成"内参 × 位姿"。关键事实：**$K$ 是上三角矩阵，$R$ 是正交矩阵**，而任何一个 $3\times3$ 矩阵都可以唯一地分解成一个上三角矩阵乘一个正交矩阵——这叫 **RQ 分解**（把 $QR$ 分解用在"左右翻转"的矩阵上）。【我听说的都是QR，RQ是啥】
-
-具体地，设恢复的投影矩阵为
+有了 $\hat P$，又已知 $K$，最直接的办法是左乘 $K^{-1}$。把未知尺度记出来：
 
 $$
 \hat P=\mu\,K\begin{bmatrix}R&\mathbf{t}\end{bmatrix},
-\qquad \mu\neq0
+\qquad \mu\neq0 .
 \qquad (2.9)
 $$
 
-（$\mu$ 就是"$P$ 只确定到一个尺度"的那个尺度）。对前三列 $M=\hat P_{:,\,1:3}=\mu KR$ 做 RQ 分解：
+令
 
 $$
-M=\hat K\,\hat R,
-\qquad \hat K\ \text{上三角},\quad \hat R\ \text{正交}.
+N=K^{-1}\hat P
+=\mu\begin{bmatrix}R&\mathbf{t}\end{bmatrix}
+=\begin{bmatrix}\mathbf n_1&\mathbf n_2&\mathbf n_3&\mathbf n_4\end{bmatrix}.
 \qquad (2.10)
 $$
 
-由唯一性，$\hat K=\mu K$（在固定对角元符号之后）、$\hat R=R$。因为 $K$ 的第三个对角元规定为 1，所以 $\mu=\hat K_{33}$，于是
+因为 $R$ 的三列都是单位向量，$\|\mathbf n_1\|=|\mu|$。因此 $\mu$ 只有 $\pm\|\mathbf n_1\|$ 两个候选；把 $N$ 的前三列整个除以 $\mu$ 作为候选 $R$，只有一个满足 $\det R=+1$（另一个是反射），取这一支。随后
 
 $$
-K=\hat K/\mu,\qquad R=\hat R,\qquad
-\mathbf{t}=\frac{1}{\mu}K^{-1}\hat P_{:,\,4}.
+\mathbf r_1=\frac{\mathbf n_1}{\mu},\quad
+\mathbf r_2=\frac{\mathbf n_2}{\mu},\quad
+\mathbf r_3=\frac{\mathbf n_3}{\mu}=\mathbf r_1\times\mathbf r_2,\quad
+\mathbf t=\frac{\mathbf n_4}{\mu}.
 \qquad (2.11)
 $$
 
-$R$ 还需要一个符号检查：如果 $\det\hat R=-1$，说明得到的是一个反射，要整体取负号再重排；$K$ 的对角元也要取正。最后，$\mathbf{t}$ 的符号由"所有点在相机前方"（$q_{z,i}>0$）确定。
+最后还要检查所有点在相机前方（$q_{z,i}>0$）：不满足的纯数学解要排除。到这里，"理想、精确、点够多"的世界里，位姿被完全确定了。
 
-【这里不需要数值实测。】
-**实测（同一组 6 个点）。** RQ 分解给出
-
-$$
-\hat K=\begin{bmatrix}800.00&0&320.00\\0&800.00&240.00\\0&0&1.00\end{bmatrix},
-\qquad
-R=\begin{bmatrix}1&0&0\\0&0.90631&-0.42262\\0&0.42262&0.90631\end{bmatrix},
-\qquad
-\mathbf{t}=\begin{bmatrix}0\\0\\0.400\end{bmatrix},
-$$
-
-与真值 $K$、$R_x(25^\circ)$、$(0,0,0.4)^{\mathsf T}$ 完全一致（旋转角误差 $10^{-6}$ 度量级）。到这里，"理想、精确、点够多"的世界里，位姿被完全确定了。
+> **附注：RQ 分解是什么？** 常见的 **QR 分解**把矩阵写成 $M=QR$（正交矩阵 × 上三角矩阵）；**RQ 分解**只是把两个因子的次序反过来，写成 $M=RQ$（上三角矩阵 × 正交矩阵）。它主要用在 $K$ 未知时，从 $P$ 同时分解出 $K$ 和 $R$。本文的 $K$ 已知，所以直接用 $K^{-1}$ 更省事，也不会为了用 RQ 而把已经知道的 $K$ 再估一遍。
 
 **定理 2.1（六个非共面点的唯一性）.** 设 $x\ge6$，点处于一般位置（不共面、无三点共线等退化），内参已知且无噪声。则 $P$ 由式 (2.6) 唯一确定（到一个尺度），位姿由式 (2.11) 唯一确定。
 
-（证明就是上面的构造：秩 11 → 零空间一维 → RQ 分解唯一 → 深度正性定符号。这里不重复。）
+（证明就是上面的构造：秩 11 → 零空间一维 → 由 $K^{-1}\hat P$ 的列定出 $R,\mathbf t$ 和尺度符号。这里不重复。）
 
 ### 2.3 点数不足与退化构型
 
@@ -1364,7 +1346,7 @@ IPPE 是解析解法：不迭代、直接算，摘要里说"因为 IPPE 是解�
 | 位姿与相机坐标 | $\mathbf{q}=R\mathbf{p}+\mathbf{t}$ |
 | 内参 | $K=\begin{pmatrix}f_x&0&c_x\\0&f_y&c_y\\0&0&1\end{pmatrix}$ |
 | 反投影射线 | $\mathbf{d}=K^{-1}(u,v,1)^{\mathsf T}$，$\mathbf{q}=\lambda\mathbf{d}$ |
-| 单应矩阵 | $H=K[\mathbf{c}_1\ \mathbf{c}_2\ \mathbf{t}]$，$(u,v,1)^{\mathsf T}\sim H(X,Y,1)^{\mathsf T}$ |
+| 单应矩阵 | $H=K[\mathbf{c}_1\ \mathbf{c}_2\ \mathbf{t}]$，$\lambda(u,v,1)^{\mathsf T}=H(X,Y,1)^{\mathsf T}$，$\lambda\neq0$ |
 | 从单应恢复位姿 | $K^{-1}H=\lambda[\mathbf{c}_1\ \mathbf{c}_2\ \mathbf{t}]$，$\lambda=\pm\lVert M_{:1}\rVert$，$\mathbf{c}_3=\mathbf{c}_1\times\mathbf{c}_2$ |
 | 投影矩阵线性化 | $\lambda(u,v,1)^{\mathsf T}=P(X,Y,Z,1)^{\mathsf T}$，$P=K[R\,\vert\,\mathbf{t}]$ |
 | DLT 计数 | $P$ 有 11 个自由度，每点 2 个方程 → 至少 6 个不共面点 |
