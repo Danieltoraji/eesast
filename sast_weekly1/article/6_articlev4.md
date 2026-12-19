@@ -669,7 +669,7 @@ $$
 
 #### 3.2.1 列写方程
 
-接下来考察透视消失的影响。把式 (2.2) 分母里的 $q_{z,i}$ 用常数 $d$ 代替，即假设标签范围内深度恒定，得到**正交投影**模型：
+把式 (2.2) 分母里的 $q_{z,i}$ 用常数 $d$ 代替，即假设标签范围内深度恒定，得到**正交投影**模型：
 
 $$
 u_i=s\,(r_{11}x_i+r_{12}y_i+t_x)+c_u,
@@ -679,72 +679,148 @@ v_i=s\,(r_{21}x_i+r_{22}y_i+t_y)+c_v,
 \qquad (3.5)
 $$
 
-#### 3.2.2 求解
+其中 $r_{jk}$ 是旋转矩阵 $R$ 的第 $j$ 行第 $k$ 列元素；$f,c_u,c_v$ 和四角坐标 $(x_i,y_i)=(\pm L,\pm L)$、像素 $(u_i,v_i)$ 已知（$i=1,\dots,4$）。
 
-式 (3.5) 里只出现 $R$ 的左上角 $2\times2$ 块
+式 (3.5) 里出现七个未知量：
 
 $$
-B=\begin{pmatrix}r_{11}&r_{12}\\r_{21}&r_{22}\end{pmatrix}
+s,\ r_{11},\ r_{12},\ r_{21},\ r_{22},\ t_x,\ t_y .
+$$
+
+$s$ 与 $d$ 由 $s=f/d$ 相连，二者只有一个是独立的；四个 $r_{jk}$ 也只是 $R$ 的一部分，不是任意四个数。暂且不管这些约束，式 (3.5) 本身对未知量是**非线性**的：每个 $r_{jk}$ 和 $t_x,t_y$ 都乘着同一个未知的 $s$。
+
+#### 3.2.2 线性化并解出六个系数
+
+把乘积当成新的未知量。令
+
+$$
+a_{11}=s r_{11},\quad a_{12}=s r_{12},\quad \tau_x=s t_x,
+\qquad
+a_{21}=s r_{21},\quad a_{22}=s r_{22},\quad \tau_y=s t_y,
 \qquad (3.6)
 $$
 
-方程共有6个未知数。由于B来自旋转矩阵的一部分，方程共有5个自由度。
-
-给定 $B$，希望把 $R$ 补成完整的旋转矩阵，这样就可以像之前一样求解了。记 $R$ 的前两行为
+并记 $\hat u_i=u_i-c_u$、$\hat v_i=v_i-c_v$。式 (3.5) 就化为
 
 $$
-\mathbf{r}_1=\begin{pmatrix}b_{11}\\b_{12}\\u\end{pmatrix},
+\hat u_i=a_{11}x_i+a_{12}y_i+\tau_x,
 \qquad
-\mathbf{r}_2=\begin{pmatrix}b_{21}\\b_{22}\\v\end{pmatrix},
+\hat v_i=a_{21}x_i+a_{22}y_i+\tau_y,
+\qquad i=1,\dots,4.
 \qquad (3.7)
 $$
 
-其中 $u,v$ 是待补的第三个分量。$R$ 是旋转矩阵，等价于它的三行是标准正交的。对前两行写出三个条件：
+这是关于 $a_{11},a_{12},\tau_x$ 和 $a_{21},a_{22},\tau_y$ 的**线性**方程组。四个角点给出 8 个方程。以横坐标为例，系数矩阵为
 
 $$
-b_{11}^2+b_{12}^2+u^2=1,
+M=\begin{pmatrix}x_1&y_1&1\\ \vdots&&\vdots\\ x_4&y_4&1\end{pmatrix},
+$$
+
+四个角点任意三点不共线，故 $\operatorname{rank}M=3$，于是
+
+$$
+\begin{pmatrix}a_{11}\\a_{12}\\\tau_x\end{pmatrix}
+=(M^{\mathsf T}M)^{-1}M^{\mathsf T}
+\begin{pmatrix}\hat u_1\\\vdots\\\hat u_4\end{pmatrix}.
+$$
+
+纵坐标同理，解出 $a_{21},a_{22},\tau_y$。
+
+#### 3.2.3 恢复 $s$、$B$ 和 $\mathbf t$
+
+注意，线性解出来的六个量并不是 $B,t_x,t_y$，而是它们乘了 $s$：
+
+$$
+C=\begin{pmatrix}a_{11}&a_{12}\\a_{21}&a_{22}\end{pmatrix}=sB,
 \qquad
-b_{21}^2+b_{22}^2+v^2=1,
+\tau_x=s t_x,\quad \tau_y=s t_y,
 \qquad
-b_{11}b_{21}+b_{12}b_{22}+uv=0 .
+B=\begin{pmatrix}r_{11}&r_{12}\\r_{21}&r_{22}\end{pmatrix}.
+$$
+
+因为 $B$ 是旋转矩阵左上角的 $2\times2$ 块，它的最大奇异值为 $1$（两个奇异值分别是 $1$ 和 $|r_{33}|$）。而 $C=sB$，所以 $C$ 的最大奇异值就是 $s$：
+
+$$
+s=\sigma_{\max}(C)
+=\sqrt{\lambda_{\max}(C^{\mathsf T}C)}.
 \qquad (3.8)
+$$
+
+这里 $\sigma_{\max}(C)$ 就是 $C$ 把单位向量拉长的最大倍数。求出 $s$ 后，把缩放除回去：
+
+$$
+B=\frac{C}{s},\qquad
+t_x=\frac{\tau_x}{s},\qquad
+t_y=\frac{\tau_y}{s},\qquad
+d=\frac{f}{s}.
+\qquad (3.9)
+$$
+
+于是 $s$、$B$、$t_x,t_y,d$ 都已求出。还剩的是：利用 $B$ 是旋转矩阵的一部分，把其余元素补出来。
+
+#### 3.2.4 补全旋转矩阵
+
+记
+
+$$
+B=\begin{pmatrix}b_{11}&b_{12}\\b_{21}&b_{22}\end{pmatrix}.
+$$
+
+$R$ 的前两行还缺第三个分量，记
+
+$$
+\mathbf r_1=(b_{11},b_{12},u)^{\mathsf T},
+\qquad
+\mathbf r_2=(b_{21},b_{22},v)^{\mathsf T}.
+$$
+
+$R$ 的三行是标准正交向量，因此前两行必须满足
+
+$$
+u^2=1-b_{11}^2-b_{12}^2,\qquad
+v^2=1-b_{21}^2-b_{22}^2,\qquad
+uv=-(b_{11}b_{21}+b_{12}b_{22}).
 $$
 
 令
 
 $$
-\alpha=\sqrt{1-b_{11}^2-b_{12}^2},
-\qquad
+\alpha=\sqrt{1-b_{11}^2-b_{12}^2},\qquad
+\gamma=\sqrt{1-b_{21}^2-b_{22}^2},\qquad
 \beta=b_{11}b_{21}+b_{12}b_{22}.
-\qquad (3.9)
-$$
-
-第一式给出 $u=\pm\alpha$；第三式给出 $v=-\beta/u$；第二式是一个相容性条件（精确数据下自动成立）。于是 $u$ 的两个符号给出两组解：
-
-$$
-(u,v)=\Bigl(\alpha,\,-\frac{\beta}{\alpha}\Bigr)
-\quad\text{或}\quad
-(u,v)=\Bigl(-\alpha,\,\frac{\beta}{\alpha}\Bigr).
 \qquad (3.10)
 $$
 
-则第三行由叉积 $\mathbf{r}_3=\mathbf{r}_1\times\mathbf{r}_2$ 唯一补出。
+则 $u^2=\alpha^2$、$v^2=\gamma^2$、$uv=-\beta$。又因 $B$ 来自真实旋转矩阵，$\alpha=|r_{13}|$、$\gamma=|r_{23}|$、$\beta=-r_{13}r_{23}$，所以 $\alpha\gamma=|\beta|$。于是全部解可以统一写成
 
-> **结论 3.1（补全引理）.** 设 $B$ 来自某个真实旋转矩阵的左上 $2\times2$ 块。记 $\mathbf{b}_1=(b_{11},b_{12})$、$\mathbf{b}_2=(b_{21},b_{22})$，则能补成完整旋转矩阵的 $(u,v)$ 一般有**两组**，分别是$
-(u,v)=\Bigl(\alpha,\,-\frac{\beta}{\alpha}\Bigr)\text{和}(u,v)=\Bigl(-\alpha,\,\frac{\beta}{\alpha}\Bigr).
-$。两组解只差把前两行的第三分量取相反数，第三行由叉积唯一补出。
+$$
+(u,v)=\pm\bigl(\alpha,\,-\operatorname{sgn}(\beta)\gamma\bigr),
+\qquad \operatorname{sgn}(0)=1.
+\qquad (3.11)
+$$
 
-#### 3.2.3 解的数量
+取定一组 $(u,v)$ 后，
 
-除了两个旋转之外，还注意到式 (3.5) 里根本没有 $t_z$。结合补全引理：
+$$
+\mathbf r_3=\mathbf r_1\times\mathbf r_2,
+\qquad
+R=\begin{pmatrix}\mathbf r_1^{\mathsf T}\\\mathbf r_2^{\mathsf T}\\\mathbf r_3^{\mathsf T}\end{pmatrix}.
+$$
 
-> **结论 3.2（深度消失下解的性质）.** 在正交投影模型下，对任意位姿：
-> 
-> 1.旋转位姿有两个，分别是$
-(u,v)=\Bigl(\alpha,\,-\frac{\beta}{\alpha}\Bigr)\text{和}(u,v)=\Bigl(-\alpha,\,\frac{\beta}{\alpha}\Bigr).
-$
->
-> 2.把标签沿光轴平移 $\mathbf{t}\to\mathbf{t}+(0,0,\delta)^{\mathsf T}$ 不改变影像。深度信息完全不可视。
+第三行取叉积保证 $R_+$、$R_-$ 都是正交矩阵且行列式为 $1$。两种符号分别给出 $R_+$ 和 $R_-$，它们共用同一个平移
+
+$$
+\mathbf t=\begin{pmatrix}t_x\\t_y\\d\end{pmatrix}
+=\begin{pmatrix}\tau_x/s\\\tau_y/s\\f/s\end{pmatrix}.
+$$
+
+因此，精确数据下式 (3.5) 一般有且只有两组解：
+
+$$
+(R_+,\mathbf t)\quad\text{和}\quad(R_-,\mathbf t).
+$$
+
+这里没有自由参数：$s$ 由 $C$ 的最大奇异值确定，$d=f/s$ 随之确定。
 
 ### 3.3 真实透视下，第二个候选差多少
 
