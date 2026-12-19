@@ -679,8 +679,6 @@ v_i=s\,(r_{21}x_i+r_{22}y_i+t_y)+c_v,
 \qquad (3.5)
 $$
 
-其中 $r_{jk}$ 是旋转矩阵 $R$ 的第 $j$ 行第 $k$ 列元素；$f,c_u,c_v$ 和四角坐标 $(x_i,y_i)=(\pm L,\pm L)$、像素 $(u_i,v_i)$ 已知（$i=1,\dots,4$）。
-
 式 (3.5) 里出现七个未知量：
 
 $$
@@ -710,25 +708,9 @@ $$
 \qquad (3.7)
 $$
 
-这是关于 $a_{11},a_{12},\tau_x$ 和 $a_{21},a_{22},\tau_y$ 的**线性**方程组。四个角点给出 8 个方程。以横坐标为例，系数矩阵为
-
-$$
-M=\begin{pmatrix}x_1&y_1&1\\ \vdots&&\vdots\\ x_4&y_4&1\end{pmatrix},
-$$
-
-四个角点任意三点不共线，故 $\operatorname{rank}M=3$，于是
-
-$$
-\begin{pmatrix}a_{11}\\a_{12}\\\tau_x\end{pmatrix}
-=(M^{\mathsf T}M)^{-1}M^{\mathsf T}
-\begin{pmatrix}\hat u_1\\\vdots\\\hat u_4\end{pmatrix}.
-$$
-
-纵坐标同理，解出 $a_{21},a_{22},\tau_y$。
+这是关于 $a_{11},a_{12},\tau_x$ 和 $a_{21},a_{22},\tau_y$ 的**线性**方程组。四个角点给出 8 个方程，可以唯一解出这六个量。
 
 #### 3.2.3 恢复 $s$、$B$ 和 $\mathbf t$
-
-注意，线性解出来的六个量并不是 $B,t_x,t_y$，而是它们乘了 $s$：
 
 $$
 C=\begin{pmatrix}a_{11}&a_{12}\\a_{21}&a_{22}\end{pmatrix}=sB,
@@ -752,7 +734,7 @@ $$
 B=\frac{C}{s},\qquad
 t_x=\frac{\tau_x}{s},\qquad
 t_y=\frac{\tau_y}{s},\qquad
-d=\frac{f}{s}.
+t_z=d=\frac{f}{s}.
 \qquad (3.9)
 $$
 
@@ -760,67 +742,51 @@ $$
 
 #### 3.2.4 补全旋转矩阵
 
-记
+给定 $B$，希望把 $R$ 补成完整的旋转矩阵。记 $R$ 的前两行为
 
 $$
-B=\begin{pmatrix}b_{11}&b_{12}\\b_{21}&b_{22}\end{pmatrix}.
-$$
-
-$R$ 的前两行还缺第三个分量，记
-
-$$
-\mathbf r_1=(b_{11},b_{12},u)^{\mathsf T},
+\mathbf{r}_1=\begin{pmatrix}b_{11}\\b_{12}\\r_{13}\end{pmatrix},
 \qquad
-\mathbf r_2=(b_{21},b_{22},v)^{\mathsf T}.
+\mathbf{r}_2=\begin{pmatrix}b_{21}\\b_{22}\\r_{23}\end{pmatrix},
+\qquad (3.10)
 $$
 
-$R$ 的三行是标准正交向量，因此前两行必须满足
+其中 $r_{13},r_{23}$ 是待补的第三个分量。$R$ 是旋转矩阵，等价于它的三行是标准正交的。对前两行写出三个条件：
 
 $$
-u^2=1-b_{11}^2-b_{12}^2,\qquad
-v^2=1-b_{21}^2-b_{22}^2,\qquad
-uv=-(b_{11}b_{21}+b_{12}b_{22}).
+b_{11}^2+b_{12}^2+r_{13}^2=1,
+\qquad
+b_{21}^2+b_{22}^2+r_{23}^2=1,
+\qquad
+b_{11}b_{21}+b_{12}b_{22}+r_{13}r_{23}=0 .
+\qquad (3.11)
 $$
 
 令
 
 $$
-\alpha=\sqrt{1-b_{11}^2-b_{12}^2},\qquad
-\gamma=\sqrt{1-b_{21}^2-b_{22}^2},\qquad
-\beta=b_{11}b_{21}+b_{12}b_{22}.
-\qquad (3.10)
-$$
-
-则 $u^2=\alpha^2$、$v^2=\gamma^2$、$uv=-\beta$。又因 $B$ 来自真实旋转矩阵，$\alpha=|r_{13}|$、$\gamma=|r_{23}|$、$\beta=-r_{13}r_{23}$，所以 $\alpha\gamma=|\beta|$。于是全部解可以统一写成
-
-$$
-(u,v)=\pm\bigl(\alpha,\,-\operatorname{sgn}(\beta)\gamma\bigr),
-\qquad \operatorname{sgn}(0)=1.
-\qquad (3.11)
-$$
-
-取定一组 $(u,v)$ 后，
-
-$$
-\mathbf r_3=\mathbf r_1\times\mathbf r_2,
+\alpha=\sqrt{1-b_{11}^2-b_{12}^2},
 \qquad
-R=\begin{pmatrix}\mathbf r_1^{\mathsf T}\\\mathbf r_2^{\mathsf T}\\\mathbf r_3^{\mathsf T}\end{pmatrix}.
+\beta=b_{11}b_{21}+b_{12}b_{22}.
+\qquad (3.12)
 $$
 
-第三行取叉积保证 $R_+$、$R_-$ 都是正交矩阵且行列式为 $1$。两种符号分别给出 $R_+$ 和 $R_-$，它们共用同一个平移
+第一式给出 $r_{13}=\pm\alpha$；第三式给出 $r_{23}=-\beta/r_{13}$；第二式是一个相容性条件（精确数据下自动成立）。于是 $r_{13}$ 的两个符号给出两组解：
 
 $$
-\mathbf t=\begin{pmatrix}t_x\\t_y\\d\end{pmatrix}
-=\begin{pmatrix}\tau_x/s\\\tau_y/s\\f/s\end{pmatrix}.
+(r_{13},r_{23})=\Bigl(\alpha,\,-\frac{\beta}{\alpha}\Bigr)
+\quad\text{或}\quad
+(r_{13},r_{23})=\Bigl(-\alpha,\,\frac{\beta}{\alpha}\Bigr).
+\qquad (3.13)
 $$
 
-因此，精确数据下式 (3.5) 一般有且只有两组解：
+则第三行由叉积 $\mathbf{r}_3=\mathbf{r}_1\times\mathbf{r}_2$ 唯一补出。
 
-$$
-(R_+,\mathbf t)\quad\text{和}\quad(R_-,\mathbf t).
-$$
+> **结论 3.1（补全引理）.** 设 $B$ 来自某个真实旋转矩阵的左上 $2\times2$ 块。记 $\mathbf{b}_1=(b_{11},b_{12})$、$\mathbf{b}_2=(b_{21},b_{22})$，则能补成完整旋转矩阵的 $(r_{13},r_{23})$ 一般有**两组**，分别是$
+(r_{13},r_{23})=\Bigl(\alpha,\,-\frac{\beta}{\alpha}\Bigr)\text{和}(r_{13},r_{23})=\Bigl(-\alpha,\,\frac{\beta}{\alpha}\Bigr).
+$。两组解只差把前两行的第三分量取相反数，第三行由叉积唯一补出。
 
-这里没有自由参数：$s$ 由 $C$ 的最大奇异值确定，$d=f/s$ 随之确定。
+
 
 ### 3.3 真实透视下，第二个候选差多少
 
@@ -1408,7 +1374,7 @@ IPPE 是解析解法：不迭代、直接算，摘要里说"因为 IPPE 是解�
 | 已知 $K$ 的计数 | 6 个未知量（$R$ 3 + $\mathbf t$ 3），每点 2 个方程；3 点有限（P3P ≤4），4 点一般位置 / 4 共面者唯一 |
 | DLT 计数 | $P$ 有 11 个自由度，每点 2 个方程 → DLT 路线至少 6 个一般位置点（不是 PnP 的最小点数） |
 | 正交投影近似 | $u=s(r_{11}x+r_{12}y+t_x)+c_u$，$v=s(r_{21}x+r_{22}y+t_y)+c_v$，$s=f/d$ |
-| 补全引理 | $(u,v)=\bigl(\alpha,-\beta/\alpha\bigr)$ 或 $\bigl(-\alpha,\beta/\alpha\bigr)$，$\alpha=\sqrt{1-b_{11}^2-b_{12}^2}$，$\beta=b_{11}b_{21}+b_{12}b_{22}$ |
+| 补全引理 | $(r_{13},r_{23})=\bigl(\alpha,-\beta/\alpha\bigr)$ 或 $\bigl(-\alpha,\beta/\alpha\bigr)$，$\alpha=\sqrt{1-b_{11}^2-b_{12}^2}$，$\beta=b_{11}b_{21}+b_{12}b_{22}$ |
 | IPPE 第二候选的误差 | $G_{\rm cand}(d)\approx0.48\,fL^2/d^2\approx0.242/d^2$（倾斜 $20^\circ$） |
 | 第二极小的 RMS | $G_{\min}(d)\approx0.238/d^2$（仅第二极小存在时；阈值见 §4.3.1） |
 | 歧义度 | $\mathrm{amb}=\min(\mathrm{err}_1,\mathrm{err}_2)/\max(\mathrm{err}_1,\mathrm{err}_2)$；$>0.2$ 建议丢弃 |
