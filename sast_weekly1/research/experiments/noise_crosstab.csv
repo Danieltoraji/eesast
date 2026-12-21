@@ -1,0 +1,9 @@
+d,theta,subset,x,y,both,x_only,y_only,neither,phi
+0.4,25,all,flip_rot,aD_gt15,0,0,0,1000,nan
+0.4,25,clear_dMM_gt_10deg,flip_rot,default_bad_basin,0,0,0,1000,nan
+1.2,2,all,flip_rot,aD_gt15,124,347,33,496,0.2756310945
+1.2,2,clear_dMM_gt_10deg,flip_rot,default_bad_basin,391,4,89,368,0.7994660024
+1.2,10,all,flip_rot,aD_gt15,372,30,4,594,0.9299158172
+1.2,10,clear_dMM_gt_10deg,flip_rot,default_bad_basin,353,2,4,525,0.9859021934
+1.2,20,all,flip_rot,aD_gt15,296,6,3,695,0.9786169381
+1.2,20,clear_dMM_gt_10deg,flip_rot,default_bad_basin,295,6,3,694,0.9785578662

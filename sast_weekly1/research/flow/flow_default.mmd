@@ -1,0 +1,18 @@
+flowchart TD
+    A["cv::solvePnP 默认参数<br/>useExtrinsicGuess=false, flags=SOLVEPNP_ITERATIVE"] --> B["solvePnPGeneric<br/>断言 n≥4；flags 非 ITERATIVE 才强置 guess=false"]
+    B --> C{"flags == SOLVEPNP_ITERATIVE ?"}
+    C -- 是 --> D["findExtrinsicCameraParams2<br/>undistortPoints → 归一化去畸变点"]
+    D --> E{"useExtrinsicGuess ?"}
+    E -- true --> F["用给定 rvec,tvec 作初值<br/>跳过初始化；允许 n≥3"]
+    E -- false（默认） --> G{"W2/W1 < 1e-3 ?"}
+    G -- 是（平面） --> H["中心化+SVD 主轴对齐 → findHomography DLT h33=1<br/>列范数取正 → 正深度支 → Rodrigues 投影"]
+    G -- 否（非平面） --> I{"count ≥ 6 ?"}
+    I -- 否 --> X["抛异常 CV_CheckGE"]
+    I -- 是 --> J["DLT → SVD 投影 R → t"]
+    H --> K["LevMarq：6 参数；带 K 与畸变的 projectPoints 残差；≤20 次尝试"]
+    F --> K
+    J --> K
+    K --> L["唯一解 → solvePnPGeneric 返回 1<br/>（未请求 reprojectionError）"]
+    L --> M["solvePnP 复制 rvecs[0], tvecs[0] → 返回 true"]
+    C -- 否 --> N["其他 flags：EPNP/P3P/AP3P/IPPE/IPPE_SQUARE/SQPNP"]
+    N --> O["solvePnP 仍只取第 0 个"]

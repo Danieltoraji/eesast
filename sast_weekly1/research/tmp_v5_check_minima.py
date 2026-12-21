@@ -1,0 +1,15 @@
+import numpy as np, cv2
+from scipy.optimize import least_squares
+K=np.array([[800.,0,320.],[0,800.,240.],[0,0,1.]]); L=.025
+P=np.array([[-L,L,0],[L,L,0],[L,-L,0],[-L,-L,0]],float)
+th=10.;d=.25
+a=np.deg2rad(th); R0=np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]])
+uv0=cv2.projectPoints(P,cv2.Rodrigues(R0)[0],np.array([0,0,d]),K,None)[0].reshape(-1,2)
+def Rx(al):
+ a=np.deg2rad(al); return np.array([[1,0,0],[0,np.cos(a),-np.sin(a)],[0,np.sin(a),np.cos(a)]])
+for yy,zz,alp in [(-.056,-.242,13.0),(-.028,-.25,6.4)]:
+ o=np.array([0.,yy,zz]); R=Rx(alp); t=-R@o; x0=np.r_[cv2.Rodrigues(R)[0].ravel(),t]
+ def res(x):
+  R=cv2.Rodrigues(x[:3].reshape(3,1))[0]; q=P@R.T+x[3:][None,:]; uv=(q@K.T)[:,:2]/q[:,2:3]; return (uv-uv0).ravel()
+ ls=least_squares(res,x0,method='lm',xtol=1e-14,ftol=1e-14,gtol=1e-14,max_nfev=2000)
+ print('start',yy,zz,alp,'rms',np.sqrt(np.mean(ls.fun**2)),'grad',np.linalg.norm(ls.grad),'pose',np.degrees(ls.x[:3]).round(2),ls.x[3:].round(4))

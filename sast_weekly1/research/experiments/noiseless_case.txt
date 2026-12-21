@@ -1,0 +1,68 @@
+=== Noiseless case: d=0.4 m, theta=25 deg, L=0.025 m, f=800, cx=320, cy=240 ===
+cv2 5.0.0, numpy 2.5.2
+truth rvec deg = [25.0, 0.0, 0.0], t = [0.0, 0.0, 0.4]
+pixels (cv2.projectPoints):
+[[271.286696 284.149247]
+ [368.713304 284.149247]
+ [371.356513 193.455193]
+ [268.643487 193.455193]]
+max |cv2.projectPoints - manual numpy| = 0.000e+00 px
+noise-free truth RMS = 0.000e+00 px
+
+IPPE_SQUARE returned 2 candidates
+errs returned      = [0.         1.87481672]
+recomputed RMS     = [0.0, 1.874816721230542]
+max |errs - RMS|   = 2.220e-16 px
+sorted ascending?  True
+err ratio (small/large) = 0.000000
+
+--- IPPE candidates ---
+C1 (smaller err): rvec_deg=[25.0, 0.0, -0.0] t=[0.0, 0.0, 0.4]
+   RMS=0.000000 ang_err=0.00000 deg  t_err=0.0000 mm  center_err=0.00000 m
+   |grad_left(SSE)| = 0.0000   |grad_param(SSE)| = 0.0000
+   center = [0.0, -0.169047, -0.362523]
+C2 (larger err): rvec_deg=[-25.0, 0.0, -0.0] t=[0.0, -0.001196, 0.399136]
+   RMS=1.874817 ang_err=50.00000 deg  t_err=1.4760 mm  center_err=0.33882 m
+   |grad_left(SSE)| = 288.6605   |grad_param(SSE)| = 288.6605
+   center = [-0.0, 0.169766, -0.361234]
+C1 vs C2: d_ang=50.00000 deg, d_t=1.4760 mm, d_center=0.33882 m
+
+--- LM refinements from candidates ---
+M1 = refineLM(C1) [default 20 iters]: rvec_deg=[25.0, 0.0, -0.0] t=[0.0, 0.0, 0.4]
+   RMS=0.000000 ang_err=0.00000 deg t_err=0.0000 mm center_err=0.00000 m
+   |grad_left|=0.0000 |grad_param|=0.0000
+   strict(200 iter) vs default: |d_rvec|=0.000e+00 mrad, |d_t|=0.000e+00 um; RMS_strict=0.000000000
+M2 = refineLM(C2) [default 20 iters]: rvec_deg=[-22.60086, 0.0, -0.0] t=[0.0, -0.001158, 0.403642]
+   RMS=1.817077 ang_err=47.60086 deg t_err=3.8218 mm center_err=0.32538 m
+   |grad_left|=0.1255 |grad_param|=0.1255
+   strict(200 iter) vs default: |d_rvec|=2.529e-02 mrad, |d_t|=1.713e+00 um; RMS_strict=1.817077320
+M1 vs M2: d_ang=47.60086 deg, d_t=3.8218 mm, d_center=0.32538 m
+M1 vs truth: d_ang=0.000000 deg, d_t=0.00000 mm, d_center=2.168e-16 m
+M2 vs truth: d_ang=47.60086 deg, d_t=3.8218 mm, d_center=0.32538 m
+
+--- default cv2.solvePnP (no flags) ---
+rvec_deg=[24.999999, -0.0, -0.0] t=[0.0, 1e-09, 0.399999998]
+RMS=0.000001271 ang_err=0.000001 deg t_err=0.00000 mm center_err=6.797e-09 m
+|grad_left|= 2.6362e-02 |grad_param|= 2.6362e-02
+default vs C1: d_ang=0.000001 deg, d_t=0.00000 mm, d_center=0.000000 m
+default vs C2: d_ang=49.999999 deg, d_t=1.47598 mm, d_center=0.338816 m
+default vs M1: d_ang=0.000001 deg, d_t=0.00000 mm, d_center=0.000000 m
+default vs M2: d_ang=47.600857 deg, d_t=3.82179 mm, d_center=0.325383 m
+explicit flags=SOLVEPNP_ITERATIVE == default: True
+cv2.SOLVEPNP_ITERATIVE == 0
+refineLM(default) moves: |drvec|=1.789e-05 mrad, |dt|=2.590e-03 um; RMS=0.000000000
+
+--- replicated findExtrinsicCameraParams2 initial value (homography route) ---
+init rvec_deg=[24.999987, 0.0, 0.0] t=[0.0, -1e-09, 0.400000023]
+init ang_err=1.322660e-05 deg t_err=2.322257e-05 mm center_err=9.556727e-08 m
+init RMS=2.713805e-06 |grad_left|=0.0115
+init vs C1: d_ang=0.000013 deg, d_t=0.00002 mm, d_center=0.000000 m
+init vs C2: d_ang=49.999987 deg, d_t=1.47599 mm, d_center=0.338816 m
+init vs truth: d_ang=0.000013 deg, d_t=0.00002 mm, d_center=0.000000 m
+solvePnP(useExtrinsicGuess=True, replicated init) == default: True
+   |drvec|=2.939e-16, |dt|=2.813e-19
+solvePnP(guess=C1) vs M1: d_ang=0.000000 deg, |dt|=0.000e+00 um
+solvePnP(guess=C2) vs M2: d_ang=0.000001 deg, |dt|=0.000e+00 um
+solvePnP(guess=C1) vs default: d_ang=0.000000 deg
+
+wrote F:\working\eesast\sast_weekly1\research\experiments\noiseless_case.csv

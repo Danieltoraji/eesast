@@ -1,0 +1,3 @@
+d=1.2 theta=2 sigma=0.4 N=1000; angle(R, I) in deg (tilt magnitude)
+candidate C1: median 11.51, p25 9.36, p75 13.48
+default D   : median 11.75, p25 9.84, p75 13.72
