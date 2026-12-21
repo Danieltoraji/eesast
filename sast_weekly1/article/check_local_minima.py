@@ -10,43 +10,12 @@ import cv2
 from scipy.optimize import least_squares
 from scipy.optimize import minimize_scalar
 
-K = np.array([[800.0, 0, 320.0], [0, 800.0, 240.0], [0, 0, 1.0]])
-F = 800.0
-L = 0.025
-P4 = np.array([[-L, L, 0], [L, L, 0], [L, -L, 0], [-L, -L, 0]], float)
-
-
-def rx(deg):
-    a = np.deg2rad(deg)
-    c, s = np.cos(a), np.sin(a)
-    return np.array([[1, 0, 0], [0, c, -s], [0, s, c]])
-
-
-def proj_points(R, t, P=P4):
-    q = (R @ P.T).T + t
-    uv = (K @ q.T).T
-    return uv[:, :2] / uv[:, 2:3], q[:, 2]
-
-
-def obs(theta_deg, d):
-    uv, _ = proj_points(rx(theta_deg), np.array([0.0, 0.0, d]))
-    return uv
+from ch4_common import F, K, L, P4, ippe, obs, proj_points, resid_Rt, rms_Rt, rx
 
 
 def skew(v):
     x, y, z = v
     return np.array([[0, -z, y], [z, 0, -x], [-y, x, 0]])
-
-
-def resid_Rt(R, t, uv):
-    q = (R @ P4.T).T + t
-    p = (K @ q.T).T
-    p = p[:, :2] / p[:, 2:3]
-    return (p - uv).ravel()
-
-
-def rms_Rt(R, t, uv):
-    return float(np.sqrt(np.mean(resid_Rt(R, t, uv) ** 2)))
 
 
 def left_jac(R, t):
@@ -86,16 +55,6 @@ def newton_refine(R, t, uv, maxit=80):
         if np.linalg.norm(step) < 1e-13:
             break
     return R, t
-
-
-def ippe(theta_deg, d):
-    uv = obs(theta_deg, d)
-    ok, rvs, tvs, errs = cv2.solvePnPGeneric(P4, uv, K, None, flags=cv2.SOLVEPNP_IPPE_SQUARE)
-    out = []
-    for rv, tv, e in zip(rvs, tvs, errs):
-        R, _ = cv2.Rodrigues(rv.ravel())
-        out.append((R, tv.ravel().copy(), float(np.ravel(e)[0])))
-    return uv, out
 
 
 def distinct(a, b, atol_deg=1e-3, ttol=1e-6):
