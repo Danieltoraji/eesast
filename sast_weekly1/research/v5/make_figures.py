@@ -11,7 +11,8 @@ from matplotlib.colors import LogNorm
 from scipy.optimize import minimize_scalar
 
 HERE=Path(__file__).resolve().parent
-OUT=HERE/'figures'/'v5'; DATA=HERE/'v5_data'
+ROOT=HERE.parents[1]
+OUT=ROOT/'article'/'figures'/'v5'; DATA=HERE/'data'
 OUT.mkdir(parents=True,exist_ok=True); DATA.mkdir(parents=True,exist_ok=True)
 plt.rcParams.update({'font.family':'sans-serif','font.sans-serif':['Microsoft YaHei','SimHei','Noto Sans SC','DejaVu Sans'],'axes.unicode_minus':False,'mathtext.fontset':'dejavusans','font.size':10.5})
 F=800.0; CX=320.0; CY=240.0; L=0.025; D=0.25
@@ -96,7 +97,7 @@ def make_fig53(profiles):
     fig.savefig(OUT/'ch5_branch_evolution.png',dpi=220); fig.savefig(OUT/'ch5_branch_evolution.svg'); plt.close(fig)
 
 def make_fig54():
-    rows=list(csv.DictReader(open(HERE.parent/'research'/'experiments'/'noise_grid_summary.csv',encoding='utf-8')))
+    rows=list(csv.DictReader(open(HERE.parent/'experiments'/'noise_grid_summary.csv',encoding='utf-8')))
     ds=sorted(set(float(r['d']) for r in rows)); ts=sorted(set(float(r['theta']) for r in rows))
     P=np.full((len(ts),len(ds)),np.nan); CL=np.zeros((len(ts),len(ds)),int)
     for r in rows:

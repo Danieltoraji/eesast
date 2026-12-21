@@ -15,3 +15,5 @@
 源码：`opencv-5.0.0/`（tag 5.0.0，commit 40738fb16ceddb5fb3fea747585f7ce6abb0605b）。
 
 重跑要点：`python research/draw_solvepnp_flow.py`；`python research/experiments/exp_noise.py`；`python research/audit/probe_default_mc3.py`；`python research/math/exp12.py`。
+
+v5 重排的图脚本与数据见 [`v5/README.md`](v5/README.md)。

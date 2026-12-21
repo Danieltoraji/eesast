@@ -12,7 +12,9 @@ from matplotlib.patches import Polygon, FancyArrowPatch
 from matplotlib.lines import Line2D
 from scipy.optimize import least_squares
 
-HERE=Path(__file__).resolve().parent; OUT=HERE/'figures'/'v5'
+HERE=Path(__file__).resolve().parent
+ROOT=HERE.parents[1]
+OUT=ROOT/'article'/'figures'/'v5'
 OUT.mkdir(parents=True,exist_ok=True)
 plt.rcParams.update({'font.family':'sans-serif','font.sans-serif':['Microsoft YaHei','SimHei','Noto Sans SC','DejaVu Sans'],'axes.unicode_minus':False,'mathtext.fontset':'dejavusans','font.size':10.5})
 F=800.0; L=0.025; D=0.25; TILT=30.0
