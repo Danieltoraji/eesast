@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Build v5 figures: 4.2 within-basin profile; 5.2 branch evolution; 5.3 wrong-branch probability."""
+"""Build v5 figures: 4.2 within-basin profile; 5.2 branch evolution; 5.3 wrong-branch probability and position offset."""
 from pathlib import Path
 import csv, math
 import numpy as np
@@ -130,9 +130,34 @@ def make_fig54():
     ax.text(0.0,-0.225,'clear：多初值找到的两局部极小旋转差 >10°',transform=ax.transAxes,fontsize=9.2,color='#475569',ha='left',va='top')
     fig.savefig(OUT/'ch5_wrong_branch_probability.png',dpi=220); fig.savefig(OUT/'ch5_wrong_branch_probability.svg'); plt.close(fig)
 
+def make_fig55():
+    rows=list(csv.DictReader(open(DATA/'wrong_branch_position_offset.csv',encoding='utf-8')))
+    ds=sorted(set(float(r['d']) for r in rows)); ts=sorted(set(float(r['theta']) for r in rows))
+    M=np.full((len(ts),len(ds)),np.nan); C=np.zeros((len(ts),len(ds)),int); W=np.zeros((len(ts),len(ds)),int)
+    for r in rows:
+        i=ts.index(float(r['theta'])); j=ds.index(float(r['d']))
+        C[i,j]=int(r['clear_n']); W[i,j]=int(r['wrong_n'])
+        if C[i,j]>=40 and W[i,j]>=20: M[i,j]=float(r['offset_median_m'])
+    fig,ax=plt.subplots(figsize=(8.6,6.4),constrained_layout=True)
+    ax.set_facecolor('#f1f5f9')
+    im=ax.pcolormesh(ds,ts,np.ma.masked_invalid(M*100),cmap='viridis',vmin=0,vmax=160,shading='auto',rasterized=True)
+    ax.set_xlabel(r'距离 $d$ (m)'); ax.set_ylabel(r'倾角 $\theta$ (度)')
+    ax.set_xticks(ds); ax.set_yticks(ts)
+    ax.set_title('选错分支后的位置偏移（错支试验的中位数，σ=0.4 px）',fontsize=12)
+    for i in range(len(ts)):
+        for j in range(len(ds)):
+            if not np.isnan(M[i,j]):
+                rgb=im.cmap(im.norm(M[i,j]))[:3]; lum=0.2126*rgb[0]+0.7152*rgb[1]+0.0722*rgb[2]; col='#111827' if lum>0.55 else 'white'
+                ax.text(ds[j],ts[i],f'{M[i,j]*100:.0f}',ha='center',va='center',fontsize=8.7,color=col)
+            elif C[i,j]>=40 and 0<W[i,j]<20:
+                ax.scatter([ds[j]],[ts[i]],marker='o',s=26,facecolor='white',edgecolor='#475569',lw=1,zorder=6)
+    cb=fig.colorbar(im,ax=ax,fraction=.046,pad=.02); cb.set_label('错支时的光心偏移中位数 (cm)')
+    ax.text(0.0,-0.17,'浅灰 = 无足够数据（无第二分支/无错支样本）；白点 = clear≥40 但 0<错支样本<20/400（未着色）',transform=ax.transAxes,fontsize=9.2,color='#475569',ha='left',va='top')
+    ax.text(0.0,-0.225,'数值：落入错误分支的试验中，默认解光心到真值光心的距离（中位数，格内为 cm）',transform=ax.transAxes,fontsize=9.2,color='#475569',ha='left',va='top')
+    fig.savefig(OUT/'ch5_wrong_branch_position_offset.png',dpi=220); fig.savefig(OUT/'ch5_wrong_branch_position_offset.svg'); plt.close(fig)
 def main():
     prof=load_profiles()
-    make_fig41(prof); make_fig53(prof); make_fig54()
+    make_fig41(prof); make_fig53(prof); make_fig54(); make_fig55()
     for f in sorted(OUT.glob('ch4_within_basin_profile.*')): print('wrote',f)
     for f in sorted(OUT.glob('ch5_*.png')): print('wrote',f)
 
