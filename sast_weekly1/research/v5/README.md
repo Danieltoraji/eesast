@@ -9,7 +9,7 @@
 | [`plot_dual_figures.py`](plot_dual_figures.py) | 生成 §5.1 的两张正交近似候选图（`d=0.25 m, θ=30°`） |
 | [`data/`](data/) | 剖面残差数组缓存、5.3 的逐格概率表与错支位置偏移表；`profile_theta*.npz` 在删掉后会重算 |
 
-从仓库根目录重跑：
+从 `sast_weekly1/` 目录（与 `article/` 同级）重跑：
 
 ```text
 python research/v5/compute_position_offsets.py   # 重建错支位置偏移 CSV，约 20 秒

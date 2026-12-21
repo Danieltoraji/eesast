@@ -1,0 +1,266 @@
+% !TEX program = xelatex
+% Generated from 7_articlev5.md by build_tex.py.  Do not edit by hand.
+% Source SHA-256: @@SOURCE_SHA@@
+
+\documentclass[UTF8,a4paper,11pt,fontset=windows]{ctexart}
+
+% ---- Page geometry and typography -------------------------------------------
+\usepackage[a4paper,top=2.4cm,bottom=2.35cm,left=2.25cm,right=2.0cm,
+  headheight=22pt,headsep=13pt,footskip=22pt]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{graphicx,float}
+\usepackage{booktabs,array,tabularx}
+\usepackage[table]{xcolor}
+\usepackage[most]{tcolorbox}
+\tcbuselibrary{skins,breakable}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{listings}
+\usepackage{fancyhdr}
+\usepackage{tocloft}
+\usepackage[normalem]{ulem}
+\usepackage{newunicodechar}
+\usepackage{xurl}
+\usepackage{hyperref}
+\usepackage{bookmark}
+\usepackage{tikz}
+\usetikzlibrary{calc}
+
+% ---- Palette ----------------------------------------------------------------
+\definecolor{ink}{HTML}{24332F}
+\definecolor{teal}{HTML}{0E766E}
+\definecolor{tealDark}{HTML}{0B514B}
+\definecolor{tealMid}{HTML}{45968A}
+\definecolor{tealLight}{HTML}{EAF6F2}
+\definecolor{tealStripe}{HTML}{F7FCFA}
+\definecolor{tealLine}{HTML}{C9E2DB}
+\definecolor{amber}{HTML}{C8861A}
+\definecolor{amberBg}{HTML}{FFF8E8}
+\definecolor{blue}{HTML}{2F6E93}
+\definecolor{blueBg}{HTML}{F0F8FD}
+\definecolor{muted}{HTML}{647570}
+\definecolor{codeBg}{HTML}{F2F7F5}
+\definecolor{codeFg}{HTML}{23514A}
+\definecolor{tableHead}{HTML}{DFF0EA}
+\definecolor{tableStripe}{HTML}{F7FCFA}
+
+% ---- Hyperlinks and PDF metadata -------------------------------------------
+\hypersetup{
+  pdftitle={机器人定位老不好？快试试这个},
+  pdfsubject={SAST Weekly：从数学原理和数值计算出发，探究机器人定位漂移的原因},
+  pdfauthor={SAST Weekly · 钉小呆Xiaodai.},
+  pdfkeywords={AprilTag, PnP, solvePnP, 位姿估计, SAST Weekly},
+  colorlinks=true,
+  linkcolor=tealDark,
+  urlcolor=teal,
+  citecolor=teal,
+  bookmarksnumbered=false,
+  bookmarksopen=true,
+  bookmarksopenlevel=1,
+}
+\urlstyle{same}
+
+% ---- General text design -----------------------------------------------------
+\linespread{1.42}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.44em plus 0.10em minus 0.06em}
+\setlength{\emergencystretch}{3em}
+\setlength{\abovedisplayskip}{10pt plus 3pt minus 2pt}
+\setlength{\belowdisplayskip}{10pt plus 3pt minus 2pt}
+\setlength{\abovedisplayshortskip}{6pt plus 2pt}
+\setlength{\belowdisplayshortskip}{7pt plus 2pt}
+\clubpenalty=10000
+\widowpenalty=10000
+\displaywidowpenalty=10000
+\raggedbottom
+\setcounter{tocdepth}{3}
+\setcounter{secnumdepth}{0}
+
+% Some Latin text fonts lack these glyphs; typeset them from math instead.
+\newunicodechar{→}{\ensuremath{\rightarrow}}
+\newunicodechar{≤}{\ensuremath{\leq}}
+\newunicodechar{≥}{\ensuremath{\geq}}
+
+% ---- Lists, captions, code --------------------------------------------------
+\setlist[itemize]{leftmargin=1.55em,labelsep=0.45em,itemsep=0.10em,topsep=0.25em,parsep=0pt,
+  label=\textcolor{teal}{\textbullet}}
+\setlist[enumerate]{leftmargin=2.4em,labelsep=0.40em,itemsep=0.15em,topsep=0.25em,parsep=0pt,
+  label=\textcolor{teal}{\arabic*.}}
+
+\captionsetup[figure]{font={small},skip=7pt,justification=justified,singlelinecheck=false}
+
+\lstset{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  breaklines=true,
+  frame=leftline,
+  framerule=1.2pt,
+  rulecolor=\color{teal},
+  framesep=7pt,
+  xleftmargin=0.85em,
+  framexleftmargin=0.85em,
+  backgroundcolor=\color{codeBg},
+  aboveskip=10pt,
+  belowskip=12pt,
+  lineskip=1pt
+}
+
+% ---- Callout boxes ----------------------------------------------------------
+\tcbset{
+  styleBase/.style={enhanced,breakable,arc=2pt,boxrule=0pt,left=11pt,right=11pt,
+    top=8pt,bottom=8pt,before skip=8pt,after skip=11pt,fontupper=\color{ink}},
+  styleNote/.style={styleBase,colback=tealStripe,colframe=tealStripe,
+    borderline west={2.6pt}{0pt}{tealMid}},
+  styleResult/.style={styleBase,colback=amberBg,colframe=amberBg,
+    borderline west={2.8pt}{0pt}{amber}},
+  styleDefinition/.style={styleBase,colback=tealLight,colframe=tealLight,
+    borderline west={2.8pt}{0pt}{teal}},
+  styleQuestion/.style={styleBase,colback=blueBg,colframe=blueBg,
+    borderline west={2.8pt}{0pt}{blue}},
+  stylePreface/.style={styleBase,colback=tealLight,colframe=tealLine,boxrule=0.5pt,arc=2.5pt,
+    borderline west={3.2pt}{0pt}{teal},left=13pt,right=13pt,top=11pt,bottom=11pt},
+  styleSection/.style={enhanced,boxrule=0pt,arc=2pt,colback=tealLight,colframe=tealLight,
+    left=12pt,right=12pt,top=9pt,bottom=9pt,borderline west={3.6pt}{0pt}{teal},
+    before skip=0pt,after skip=0pt},
+}
+\newtcolorbox{notebox}{styleNote}
+\newtcolorbox{resultbox}{styleResult}
+\newtcolorbox{definitionbox}{styleDefinition}
+\newtcolorbox{questionbox}{styleQuestion}
+\newtcolorbox{prefacebox}{stylePreface}
+\newtcolorbox{sectionbox}{styleSection}
+
+% ---- Heading commands (toc + PDF bookmarks included) ------------------------
+% Like needspace, but without leaving an unconditional negative page-break
+% penalty behind: only a genuine lack of room causes a page break.
+\newdimen\sastroom
+\newcommand{\EnsureRoom}[1]{%
+  \par
+  \ifdim\pagegoal=\maxdimen
+  \else
+    \sastroom=\dimexpr\pagegoal-\pagetotal-\pagedepth\relax
+    \ifdim\sastroom<#1\relax
+      \clearpage
+    \fi
+  \fi
+}
+
+\newcommand{\HTwo}[2]{%
+  \par\addvspace{1.5\baselineskip}%
+  \EnsureRoom{15\baselineskip}%
+  \phantomsection\addcontentsline{toc}{section}{\texorpdfstring{#1}{#2}}%
+  \noindent
+  \begin{sectionbox}
+    {\sffamily\bfseries\fontsize{21}{29}\selectfont\color{tealDark}#1}%
+  \end{sectionbox}\par
+  \addvspace{0.15\baselineskip}%
+  \nopagebreak[4]%
+}
+\newcommand{\HThree}[2]{%
+  \par\addvspace{1.1\baselineskip}%
+  \EnsureRoom{5.5\baselineskip}%
+  \phantomsection\addcontentsline{toc}{subsection}{\texorpdfstring{#1}{#2}}%
+  \noindent{\color{teal}\rule[-0.10em]{0.34em}{1.08em}}\hspace{0.55em}%
+  {\sffamily\bfseries\Large\color{tealDark}#1}\par
+  \nobreak\vspace{0.28em}\nobreak
+}
+\newcommand{\HFour}[2]{%
+  \par\addvspace{0.9\baselineskip}%
+  \EnsureRoom{2.7\baselineskip}%
+  \phantomsection\addcontentsline{toc}{subsubsection}{\texorpdfstring{#1}{#2}}%
+  \noindent{\sffamily\bfseries\large\color{tealDark}#1}\par
+  \nobreak\vspace{0.12em}\nobreak
+}
+\newcommand{\HFive}[1]{%
+  \par\addvspace{0.75\baselineskip}%
+  \EnsureRoom{2.4\baselineskip}%
+  \noindent{\sffamily\bfseries\normalsize\color{teal}#1}\par
+  \nobreak\vspace{0.08em}\nobreak
+}
+
+% ---- Table of contents ------------------------------------------------------
+\renewcommand{\cfttoctitlefont}{\hfill\sffamily\bfseries\LARGE\color{tealDark}}
+\renewcommand{\cftaftertoctitle}{\hfill}
+\renewcommand{\cftsecfont}{\sffamily\bfseries\color{tealDark}}
+\renewcommand{\cftsecpagefont}{\sffamily\bfseries\color{teal}}
+\renewcommand{\cftsubsecfont}{\sffamily\color{ink}}
+\renewcommand{\cftsubsecpagefont}{\color{muted}}
+\renewcommand{\cftsubsubsecfont}{\small\sffamily\color{muted}}
+\renewcommand{\cftsubsubsecpagefont}{\small\color{muted}}
+\renewcommand{\cftdotsep}{2.3}
+\setlength{\cftsecindent}{0pt}
+\setlength{\cftsubsecindent}{1.3em}
+\setlength{\cftsubsubsecindent}{2.7em}
+\setlength{\cftsecnumwidth}{0pt}
+\setlength{\cftsubsecnumwidth}{0pt}
+\setlength{\cftsubsubsecnumwidth}{0pt}
+\setlength{\cftbeforesecskip}{7pt}
+\setlength{\cftbeforesubsecskip}{2pt}
+\setlength{\cftbeforesubsubsecskip}{1pt}
+
+% ---- Running header and footer ---------------------------------------------
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\sffamily\color{muted}SAST WEEKLY}
+\fancyhead[R]{\footnotesize\sffamily\color{muted}机器人定位老不好？快试试这个}
+\fancyfoot[C]{\footnotesize\bfseries\color{teal}\thepage}
+\renewcommand{\headrulewidth}{0.3pt}
+\renewcommand{\headrule}{\hbox to\headwidth{\color{tealLine}\leaders\hrule height \headrulewidth\hfill}}
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \renewcommand{\headrulewidth}{0pt}%
+  \fancyfoot[C]{\footnotesize\bfseries\color{teal}\thepage}%
+}
+
+% ---- Cover ------------------------------------------------------------------
+\newcommand{\coverpage}{%
+  \begin{titlepage}
+    \thispagestyle{empty}%
+    \begin{tikzpicture}[remember picture,overlay]
+      \fill[tealDark] (current page.north west) rectangle ([yshift=-0.55cm]current page.north east);
+      \fill[amber] ([yshift=-0.55cm]current page.north west) rectangle ([yshift=-0.67cm]current page.north east);
+      \draw[tealMid,opacity=0.22,line width=0.9pt] ([xshift=-1.9cm,yshift=-6.0cm]current page.north east) circle (4.1cm);
+      \draw[tealMid,opacity=0.15,line width=0.5pt] ([xshift=-1.9cm,yshift=-6.0cm]current page.north east) circle (5.0cm);
+      \draw[amber,opacity=0.18,line width=0.7pt] ([xshift=-1.9cm,yshift=-6.0cm]current page.north east) circle (5.9cm);
+    \end{tikzpicture}
+    \vspace*{0.8cm}
+    \noindent{\sffamily\bfseries\fontsize{12}{17}\selectfont\color{tealDark}SAST WEEKLY}\\[0.2em]
+    \noindent{\sffamily\fontsize{9}{13}\selectfont\color{muted}电子科协 · 技术分享}\par
+    \vspace{3.5cm}
+    \noindent{\sffamily\fontsize{12}{18}\selectfont\color{teal}APRILTAG \quad PnP \quad 位姿估计}\par
+    \vspace{0.65cm}
+    \noindent{\sffamily\bfseries\fontsize{42}{54}\selectfont\color{tealDark}
+      机器人定位老不好？\\[0.10em]
+      快试试这个\par}
+    \vspace{0.8cm}
+    \noindent{\color{amber}\rule{3.4cm}{3pt}}\par
+    \vspace{0.75cm}
+    \noindent{\sffamily\fontsize{17}{27}\selectfont\color{ink}
+      从数学原理和数值计算出发，\\
+      探究机器人定位漂移的原因\par}
+    \vfill
+    \noindent{\color{tealLine}\rule{\linewidth}{0.5pt}}\par
+    \vspace{0.7em}
+    \noindent{\sffamily\fontsize{10.5}{16}\selectfont\color{ink} 图文｜钉小呆Xiaodai.}\par
+    \vspace{0.35em}
+    \noindent{\sffamily\fontsize{9.5}{14}\selectfont\color{muted} 2026 年 12 月}\par
+    \vspace{0.25em}
+    \noindent{\sffamily\fontsize{9.5}{14}\selectfont\color{teal}\href{https://github.com/Danieltoraji/eesast}{github.com/Danieltoraji/eesast}}
+  \end{titlepage}
+}
+
+\begin{document}
+\coverpage
+\clearpage
+\pagenumbering{roman}
+\thispagestyle{plain}
+\tableofcontents
+\vfill
+{\small\color{muted} 提示：目录条目和正文链接可以点击；PDF 阅读器的侧栏提供书签。}\par
+\clearpage
+\pagenumbering{arabic}
+
+@@BODY@@
+
+\end{document}

@@ -1,0 +1,17 @@
+# Local-only material: not part of the published article
+sast_weekly1/research/opencv-5.0.0/
+sast_weekly1/article/公众号排版经验_7_articlev5.md
+
+# XeLaTeX build products from build_tex.py
+sast_weekly1/article/build_tex/
+*.aux
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+
+# Python caches
+__pycache__/
+*.py[cod]
